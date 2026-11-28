@@ -120,6 +120,8 @@ flowchart LR
 1. Đăng nhập [Render](https://dashboard.render.com) bằng GitHub → **New → Blueprint** → chọn repo này. Render đọc
    `render.yaml` và tạo database `toeic-db` cùng web service `toeic-practice` (vùng Singapore, gói Free).
 2. Khi được hỏi, nhập `GEMINI_API_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD` (sau này sửa ở tab *Environment*).
+   Nếu bạn tạo web service thủ công thay vì qua Blueprint, chỉ cần thêm biến `DATABASE_URL` = *Internal Database URL*
+   của database; tên đăng nhập và mật khẩu được lấy từ chuỗi đó. Đặt thêm `APP_AUTH_SECURE_COOKIE=true`.
 3. Chờ lần deploy đầu tiên xong (Flyway tạo bảng), rồi đưa ngân hàng câu hỏi từ máy local lên:
    ```bash
    RENDER_DATABASE_URL='<External Database URL của toeic-db>' scripts/sync-db-to-render.sh
