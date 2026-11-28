@@ -1,6 +1,8 @@
 package com.toeicpractice.auth;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -10,7 +12,7 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-/** Rejects admin-only API calls without a valid session cookie. */
+/** Rejects API calls whose session cookie is missing or lacks the role {@link ApiAccess} asks for. */
 @Component
 public class AuthInterceptor implements HandlerInterceptor {
 
@@ -25,16 +27,27 @@ public class AuthInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws Exception {
-        if (AdminAccess.isPublic(request.getMethod(), request.getRequestURI())) {
+        Role required = ApiAccess.required(request.getMethod(), request.getRequestURI());
+        if (required == null) {
             return true;
         }
-        if (auth.session(tokenOf(request)).isPresent()) {
-            return true;
+        Optional<AuthService.Session> session = auth.session(tokenOf(request));
+        if (session.isEmpty()) {
+            return reject(response, HttpServletResponse.SC_UNAUTHORIZED,
+                    "{\"message\":\"Cần đăng nhập để luyện đề\",\"authRequired\":true}");
         }
-        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        if (!session.get().role().allows(required)) {
+            return reject(response, HttpServletResponse.SC_FORBIDDEN,
+                    "{\"message\":\"Chỉ tài khoản quản trị mới dùng được thư viện đề\"}");
+        }
+        return true;
+    }
+
+    private static boolean reject(HttpServletResponse response, int status, String json) throws IOException {
+        response.setStatus(status);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.getWriter().write("{\"message\":\"Cần đăng nhập để dùng thư viện đề\",\"authRequired\":true}");
+        response.getWriter().write(json);
         return false;
     }
 

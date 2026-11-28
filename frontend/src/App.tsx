@@ -28,10 +28,12 @@ export default function App() {
             <NavLink to="/" end className={navClass}>
               Luyện đề
             </NavLink>
-            <NavLink to="/library" className={navClass}>
-              <span className="hidden sm:inline">Thư viện đề</span>
-              <span className="sm:hidden">Thư viện</span>
-            </NavLink>
+            {me?.role === 'ADMIN' && (
+              <NavLink to="/library" className={navClass}>
+                <span className="hidden sm:inline">Thư viện đề</span>
+                <span className="sm:hidden">Thư viện</span>
+              </NavLink>
+            )}
             {me?.authenticated && (
               <button
                 onClick={logout}

@@ -16,7 +16,8 @@ từng trang và chuyển thành ngân hàng câu hỏi. Sau khi bạn duyệt, 
 - **Giải thích bằng tiếng Việt** do AI tạo cho từng câu: dịch nghĩa, lý do đáp án đúng/sai, từ vựng.
 - **Báo lỗi câu hỏi** ngay khi luyện (⚑), kèm lý do và bản sửa đề xuất; lỗi được đánh dấu và đếm theo từng Part trong
   màn hình sửa đề.
-- **Thư viện đề có đăng nhập**: chỉ quản trị viên được import, sửa và publish; ai cũng luyện đề được.
+- **Phải đăng nhập mới luyện đề được**: một tài khoản luyện đề dùng chung cho người học (nội dung sách có bản quyền,
+  nên không mở công khai); chỉ tài khoản quản trị được import, sửa và publish.
 - Giao diện **responsive** (điện thoại, máy tính bảng, máy tính) và hỗ trợ dark mode.
 
 ## Công nghệ
@@ -69,6 +70,10 @@ app.gemini.api-key=<Gemini API key>
 # Tài khoản quản trị thư viện đề
 app.admin.username=<tên đăng nhập>
 app.admin.password=<mật khẩu>
+
+# Tài khoản luyện đề dùng chung (bỏ trống mật khẩu = chỉ quản trị viên luyện được)
+app.learner.username=hocvien
+app.learner.password=<mật khẩu>
 ```
 
 Mọi thuộc tính khác và biến môi trường tương ứng được liệt kê trong
@@ -119,7 +124,8 @@ flowchart LR
 
 1. Đăng nhập [Render](https://dashboard.render.com) bằng GitHub → **New → Blueprint** → chọn repo này. Render đọc
    `render.yaml` và tạo database `toeic-db` cùng web service `toeic-practice` (vùng Singapore, gói Free).
-2. Khi được hỏi, nhập `GEMINI_API_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD` (sau này sửa ở tab *Environment*).
+2. Khi được hỏi, nhập `GEMINI_API_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `LEARNER_USERNAME`, `LEARNER_PASSWORD`
+   (sau này sửa ở tab *Environment*).
    Nếu bạn tạo web service thủ công thay vì qua Blueprint, chỉ cần thêm biến `DATABASE_URL` = *Internal Database URL*
    của database; tên đăng nhập và mật khẩu được lấy từ chuỗi đó. Đặt thêm `APP_AUTH_SECURE_COOKIE=true`.
 3. Chờ lần deploy đầu tiên xong (Flyway tạo bảng), rồi đưa ngân hàng câu hỏi từ máy local lên:
@@ -134,8 +140,8 @@ flowchart LR
 - Ổ đĩa là tạm thời: file PDF upload mất sau mỗi lần deploy, nên *Xem trang gốc* chỉ dùng được ở bản local. Vì vậy hãy
   **import và duyệt đề ở máy local**, rồi chạy script đồng bộ.
 - RAM 512 MB không đủ để mở các file sách lớn; database Free hết hạn sau 30 ngày (Render gửi email nhắc trước).
-- Bản deploy để luyện đề công khai: ai có link đều làm bài được. Nội dung sách có bản quyền, hãy cân nhắc trước khi
-  chia sẻ link.
+- Có link thôi chưa đủ: phải đăng nhập (tài khoản luyện đề dùng chung hoặc quản trị) mới thấy đề. Nội dung sách có
+  bản quyền, nên chỉ đưa tài khoản luyện đề cho người cùng học và đổi `LEARNER_PASSWORD` khi cần thu hồi.
 
 ## Phát triển
 
@@ -152,7 +158,7 @@ Thay đổi schema: thêm migration mới `backend/src/main/resources/db/migrati
 ```
 backend/               Spring Boot API
   src/main/java/com/toeicpractice/
-    auth/              đăng nhập quản trị, phân quyền API
+    auth/              đăng nhập (quản trị, luyện đề), phân quyền API
     domain/ repo/      entity JPA và repository
     importing/         import đề, thư viện, duyệt/sửa, báo lỗi
     exam/              sinh đề, làm bài, chấm điểm, giải thích

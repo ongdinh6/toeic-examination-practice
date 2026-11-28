@@ -181,7 +181,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     } catch {
       // body was not JSON
     }
-    // An admin-only call without a valid session: let the login gate show the login form again.
+    // A call without a valid session (expired, backend restarted): let the login gate show the login form again.
     if (res.status === 401 && authRequired) window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))
     throw new Error(message)
   }
@@ -189,12 +189,16 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   return (text ? JSON.parse(text) : undefined) as T
 }
 
-/** Fired when the backend answers 401 because the admin session is missing or expired. */
+/** Fired when the backend answers 401 because the session is missing or expired. */
 export const AUTH_REQUIRED_EVENT = 'auth-required'
+
+/** LEARNER = the shared practice account; ADMIN can also manage the library. */
+export type Role = 'LEARNER' | 'ADMIN'
 
 export interface Me {
   authenticated: boolean
   username: string | null
+  role: Role | null
 }
 
 export const auth = {
