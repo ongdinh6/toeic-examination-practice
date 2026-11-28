@@ -40,9 +40,31 @@ export default function Library() {
     }
   }
 
+  const failedCount = books.reduce(
+    (n, b) => n + b.tests.filter((t) => t.latestJob?.status === 'FAILED').length,
+    0,
+  )
+  const retryAll = async () => {
+    try {
+      await api.retryAllFailed()
+      load()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
   return (
     <div className="stack">
       {error && <p className="error">{error}</p>}
+      {failedCount > 0 && (
+        <div className="card row">
+          <span className="warn-text">{failedCount} đề import lỗi (thường do hết hạn mức Gemini trong ngày).</span>
+          <span className="spacer" />
+          <button className="primary" onClick={retryAll} disabled={running}>
+            Chạy lại tất cả đề lỗi
+          </button>
+        </div>
+      )}
       {books.map((b) => (
         <section className="card" key={b.id}>
           <h2>{b.name}</h2>
@@ -72,7 +94,12 @@ export default function Library() {
                       {t.questionsPerPart['7'] ?? 0})
                     </td>
                     <td className={t.warnings.length ? 'warn-text' : 'muted'}>
-                      {t.warnings.length ? t.warnings.join('; ') : '—'}
+                      {t.openReports > 0 && (
+                        <Link to={`/library/tests/${t.id}`} className="flag-count">
+                          ⚑ {t.openReports} báo lỗi
+                        </Link>
+                      )}{' '}
+                      {t.warnings.length ? t.warnings.join('; ') : t.openReports > 0 ? '' : '—'}
                     </td>
                     <td>
                       {t.latestJob && (
