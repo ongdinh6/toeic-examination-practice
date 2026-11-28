@@ -14,10 +14,14 @@ backend/target/
 frontend/node_modules/
 frontend/dist/
 
-.env
 .idea/
 *.iml
 
-# Local secrets
-backend/src/main/resources/application-local.properties
+# Local configuration and secrets (passwords, API keys): never commit
+**/application-local*.properties
+**/application-local*.yml
+**/application-local*.yaml
+.env
+.env.*
+*.local
 
