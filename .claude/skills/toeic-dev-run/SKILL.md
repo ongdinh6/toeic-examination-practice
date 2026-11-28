@@ -10,11 +10,13 @@ projects, secrets baked into the jar, and a sandbox that blocks opening server p
 
 | Piece | Where | Port |
 |---|---|---|
-| PostgreSQL **19** (Windows service `postgresql-x64-19`) | db `toeic_practice`, user `postgres` | **5433** |
+| PostgreSQL **19** (Windows service `postgresql-x64-19`) | db `portfolio`, schema **`toeic`**, user `postgres` | **5433** |
 | Backend (Spring Boot) | `backend/` | **8081** |
 | Frontend (Vite) | `frontend/` | **5174** (proxies `/api` → 8081) |
 
-Port **5432** is a separate PostgreSQL 17 install and **8080 / 5173** belong to the user's other apps
+The `portfolio` database is shared with the user's Portfolio app: its tables (and its own Flyway history) are in
+`public`; ours are in `toeic`. Never write to `public` there. `toeic_practice` is an old backup copy. Port **5432**
+is a separate PostgreSQL 17 install and **8080 / 5173** belong to the user's other apps
 (`PortfolioApplication`, another Node server). Never stop those processes — they are not ours.
 
 ## Start / restart

@@ -170,6 +170,7 @@ Tất cả nằm trong `backend/src/main/resources/application.properties` và �
 |---|---|---|
 | `spring.datasource.url` | `DB_URL` | `jdbc:postgresql://localhost:5432/toeic_practice` |
 | `spring.datasource.password` | `DB_PASSWORD` | (trống) |
+| `app.db.schema` | `DB_SCHEMA` | `public` (dùng schema riêng, ví dụ `toeic`, khi chung database với ứng dụng khác) |
 | `app.llm.provider` | `LLM_PROVIDER` | `gemini` |
 | `app.gemini.api-key` / `app.gemini.model` | `GEMINI_API_KEY` / `GEMINI_MODEL` | danh sách model Flash |
 | `app.claude.api-key` / `app.claude.model` | `ANTHROPIC_API_KEY` / `CLAUDE_MODEL` | `claude-opus-5-5` |

@@ -19,7 +19,10 @@ A single-user TOEIC practice web app. Tests are imported from PDF books (questio
 
 ```bash
 # Backend (from backend/). Uses the local PostgreSQL 19 service (postgresql-x64-19, port 5433;
-# PostgreSQL 17 on 5432 is a different install) and database toeic_practice.
+# PostgreSQL 17 on 5432 is a different install), database `portfolio` shared with the user's Portfolio app:
+# all TOEIC tables and their Flyway history live in schema `toeic` (app.db.schema=toeic + ?currentSchema=toeic
+# in application-local.properties). Never touch the `public` schema there - it belongs to the Portfolio app.
+# The old database `toeic_practice` is kept only as a backup.
 ./mvnw spring-boot:run      # :8081, reads secrets from application-local.properties
 ./mvnw test                                                         # unit tests (no DB needed)
 ./mvnw test -Dtest=ExamGeneratorTest#fullReadingHasStandardShapeAndMixesTests

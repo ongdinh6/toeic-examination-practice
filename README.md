@@ -57,6 +57,9 @@ commit nó**.
 # PostgreSQL
 spring.datasource.url=jdbc:postgresql://localhost:5432/toeic_practice
 spring.datasource.password=<mật khẩu postgres>
+# Nếu dùng chung database với ứng dụng khác, đặt bảng vào schema riêng:
+# spring.datasource.url=jdbc:postgresql://localhost:5432/<database>?currentSchema=toeic
+# app.db.schema=toeic
 
 # AI đọc PDF và giải thích (mặc định Gemini)
 app.gemini.api-key=<Gemini API key>
