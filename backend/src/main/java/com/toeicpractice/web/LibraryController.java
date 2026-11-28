@@ -73,6 +73,10 @@ public class LibraryController {
     @GetMapping("/files/{id}/pages/{page}")
     public ResponseEntity<Resource> pageImage(@PathVariable Long id, @PathVariable int page) throws IOException {
         SourceFile f = files.findById(id).orElseThrow(() -> ApiException.notFound("file"));
+        // On hosts with an ephemeral disk (Render free) uploads vanish on redeploy; the questions stay in the DB.
+        if (!java.nio.file.Files.exists(storage.pathOf(f))) {
+            throw new ApiException(404, "File gốc không còn trên máy chủ này (ổ đĩa tạm). Trang gốc chỉ xem được ở bản chạy local.");
+        }
         Path image;
         if (f.isPdf()) {
             if (page < 1 || page > f.pageCount) {

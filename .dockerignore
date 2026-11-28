@@ -1,0 +1,17 @@
+# Keep the build context small and free of secrets and copyrighted material.
+.git
+.github
+.claude
+.vscode
+docs
+scripts
+storage
+hacker toeic
+YBM Vol 2 - 700+
+**/*.pdf
+**/*.mp3
+**/node_modules
+frontend/dist
+backend/target
+**/application-local*.properties
+**/.env*

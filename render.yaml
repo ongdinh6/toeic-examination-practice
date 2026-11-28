@@ -1,0 +1,53 @@
+# Render Blueprint (https://render.com/docs/blueprint-spec).
+# Create it once from the Render Dashboard: New > Blueprint > pick this repository.
+#
+# Continuous delivery: autoDeployTrigger checksPass makes Render deploy a commit on main only after its CI
+# checks (the GitHub Actions workflow in .github/workflows/ci.yml) have passed.
+#
+# Free plan limits to know about: the service sleeps after 15 minutes without traffic (sessions are lost),
+# the disk is ephemeral (uploaded PDFs disappear on each deploy; questions stay in the database), and the
+# free Postgres database expires 30 days after creation. Import books locally and copy the question bank
+# with scripts/sync-db-to-render.sh.
+
+databases:
+  - name: toeic-db
+    plan: free
+    region: singapore
+    databaseName: toeic_practice
+    user: toeic
+    postgresMajorVersion: "18"
+
+services:
+  - type: web
+    name: toeic-practice
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/auth/me
+    autoDeployTrigger: checksPass
+    envVars:
+      # Database (entrypoint.sh turns DATABASE_URL into a JDBC URL)
+      - key: DATABASE_URL
+        fromDatabase:
+          name: toeic-db
+          property: connectionString
+      - key: DB_USERNAME
+        fromDatabase:
+          name: toeic-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: toeic-db
+          property: password
+      # Served over HTTPS
+      - key: APP_AUTH_SECURE_COOKIE
+        value: "true"
+      # Secrets: Render asks for these when the Blueprint is created (set them later in the service's Environment tab)
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false

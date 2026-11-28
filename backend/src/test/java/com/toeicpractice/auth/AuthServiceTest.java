@@ -38,7 +38,7 @@ class AuthServiceTest {
     }
 
     private static AppProperties props(String user, String password) {
-        return new AppProperties("storage", null, null, null, new AppProperties.Admin(user, password));
+        return new AppProperties("storage", null, null, null, new AppProperties.Admin(user, password), null);
     }
 
     private final TestClock clock = new TestClock();

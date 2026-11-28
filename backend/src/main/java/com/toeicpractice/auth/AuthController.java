@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.toeicpractice.config.AppProperties;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 @RestController
@@ -18,9 +20,11 @@ import jakarta.servlet.http.HttpServletRequest;
 public class AuthController {
 
     private final AuthService auth;
+    private final boolean secureCookie;
 
-    public AuthController(AuthService auth) {
+    public AuthController(AuthService auth, AppProperties props) {
         this.auth = auth;
+        this.secureCookie = props.auth() != null && props.auth().secureCookie();
     }
 
     public record LoginInput(String username, String password) {
@@ -52,10 +56,14 @@ public class AuthController {
                 .orElse(new Me(false, null));
     }
 
-    /** HttpOnly so page scripts cannot read it; SameSite=Lax blocks it on cross-site POSTs. */
-    private static ResponseCookie cookie(String value, Duration maxAge) {
+    /**
+     * HttpOnly so page scripts cannot read it; SameSite=Lax blocks it on cross-site POSTs; Secure on HTTPS
+     * deployments so it is never sent in clear text.
+     */
+    private ResponseCookie cookie(String value, Duration maxAge) {
         return ResponseCookie.from(AuthInterceptor.COOKIE, value)
                 .httpOnly(true)
+                .secure(secureCookie)
                 .sameSite("Lax")
                 .path("/api")
                 .maxAge(maxAge)

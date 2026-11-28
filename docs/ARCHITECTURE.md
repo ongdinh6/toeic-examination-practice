@@ -175,9 +175,45 @@ Tất cả nằm trong `backend/src/main/resources/application.properties` và �
 | `app.claude.api-key` / `app.claude.model` | `ANTHROPIC_API_KEY` / `CLAUDE_MODEL` | `claude-opus-5-5` |
 | `app.admin.username` / `app.admin.password` | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / (trống: không đăng nhập được) |
 | `app.storage-dir` | `APP_STORAGE_DIR` | `../storage` |
+| `app.auth.secure-cookie` | `APP_AUTH_SECURE_COOKIE` | `false` (`true` trên Render) |
 | `server.port` | `PORT` | `8081` |
 
 Thay đổi schema luôn đi kèm migration mới `V<n>__*.sql`; Hibernate chạy ở chế độ `validate`.
+
+## CI/CD và triển khai
+
+```mermaid
+flowchart TB
+    subgraph GHA["GitHub Actions (.github/workflows/ci.yml)"]
+        BE["Backend tests<br/>./mvnw test"]
+        FE["Frontend<br/>lint + build"]
+        DK["Docker image builds<br/>(không push)"]
+        BE & FE --> DK
+    end
+    Push["push / pull request"] --> BE & FE
+    DK -- "check xanh trên main" --> Render
+    subgraph Render["Render (render.yaml, vùng Singapore)"]
+        Web["Web service (Docker, Free)<br/>Spring Boot + bản build React"]
+        PG[("Postgres Free<br/>toeic_practice")]
+        Web --> PG
+    end
+    Sync["scripts/sync-db-to-render.sh<br/>(dữ liệu local → Render)"] --> PG
+```
+
+- **Một image cho cả ứng dụng** (`Dockerfile`): stage 1 build React, stage 2 đóng bản build vào
+  `classpath:/static` của Spring Boot và đóng gói jar, stage 3 chạy trên JRE 21 bằng user không phải root. File
+  `application-local*.properties` bị xóa trước khi build để bí mật không bao giờ nằm trong image.
+- **Định tuyến phía client**: `SpaController` trả `index.html` cho `/library/**` và `/exams/**` để tải lại trang
+  hoặc mở link trực tiếp vẫn chạy. Ở môi trường dev, Vite đảm nhận việc này.
+- **Kết nối database**: Render cung cấp `DATABASE_URL` dạng `postgresql://user:pass@host/db`; `docker/entrypoint.sh`
+  đổi nó thành JDBC URL không kèm mật khẩu, còn tài khoản lấy từ `DB_USERNAME` / `DB_PASSWORD`.
+- **Deploy có kiểm soát**: `autoDeployTrigger: checksPass` khiến Render chỉ deploy commit trên `main` khi mọi check
+  CI đã xanh.
+- **Bảo mật khi chạy HTTPS**: `APP_AUTH_SECURE_COOKIE=true` thêm cờ `Secure` cho cookie phiên.
+- **Gói Free**: RAM 512 MB (JVM giới hạn ở 70% và tự khởi động lại khi hết bộ nhớ), ổ đĩa tạm thời, service ngủ khi
+  không có truy cập. Vì vậy việc import diễn ra ở máy local và dữ liệu được đẩy lên bằng
+  `scripts/sync-db-to-render.sh` (dump dữ liệu, rồi `TRUNCATE` và nạp lại trong một transaction, có kiểm tra phiên
+  bản schema hai bên trùng nhau). Ảnh trang gốc trả 404 có thông báo khi file PDF không còn trên máy chủ.
 
 ## Giới hạn hiện tại
 

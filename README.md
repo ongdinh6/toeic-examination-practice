@@ -97,6 +97,41 @@ Mở **http://localhost:5174**. Frontend chuyển tiếp mọi request `/api` sa
 
 Script mẫu cho bộ Hackers 3 (đã khai báo sẵn khoảng trang của 10 đề): `scripts/import-hackers3.sh`.
 
+## Triển khai lên Render (CI/CD)
+
+```mermaid
+flowchart LR
+    Dev["git push"] --> GH["GitHub Actions<br/>test · lint · build · Docker"]
+    GH -- "checks xanh trên main" --> R["Render<br/>build Dockerfile, deploy"]
+    Local["Máy local<br/>import + duyệt đề"] -- "scripts/sync-db-to-render.sh" --> DB[("Render Postgres")]
+    R --- DB
+```
+
+- **CI** (`.github/workflows/ci.yml`): mỗi lần push hoặc mở pull request, GitHub Actions chạy unit test backend,
+  lint và build frontend, rồi build thử Docker image.
+- **CD** (`render.yaml`, `autoDeployTrigger: checksPass`): Render chỉ deploy một commit trên `main` khi mọi check
+  của nó đã xanh. Frontend và backend chạy chung một container (Spring Boot phục vụ bản build React).
+
+### Thiết lập lần đầu
+
+1. Đăng nhập [Render](https://dashboard.render.com) bằng GitHub → **New → Blueprint** → chọn repo này. Render đọc
+   `render.yaml` và tạo database `toeic-db` cùng web service `toeic-practice` (vùng Singapore, gói Free).
+2. Khi được hỏi, nhập `GEMINI_API_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD` (sau này sửa ở tab *Environment*).
+3. Chờ lần deploy đầu tiên xong (Flyway tạo bảng), rồi đưa ngân hàng câu hỏi từ máy local lên:
+   ```bash
+   RENDER_DATABASE_URL='<External Database URL của toeic-db>' scripts/sync-db-to-render.sh
+   ```
+   Script **thay toàn bộ** dữ liệu trên Render bằng dữ liệu local trong một transaction, sau khi hỏi xác nhận.
+
+### Giới hạn của gói Free
+
+- Service ngủ sau 15 phút không có truy cập; lần mở đầu tiên mất khoảng 1 phút. Khi ngủ, phiên đăng nhập bị xóa.
+- Ổ đĩa là tạm thời: file PDF upload mất sau mỗi lần deploy, nên *Xem trang gốc* chỉ dùng được ở bản local. Vì vậy hãy
+  **import và duyệt đề ở máy local**, rồi chạy script đồng bộ.
+- RAM 512 MB không đủ để mở các file sách lớn; database Free hết hạn sau 30 ngày (Render gửi email nhắc trước).
+- Bản deploy để luyện đề công khai: ai có link đều làm bài được. Nội dung sách có bản quyền, hãy cân nhắc trước khi
+  chia sẻ link.
+
 ## Phát triển
 
 ```bash
@@ -124,7 +159,10 @@ frontend/              React + Vite
   src/pages/           Luyện đề, Làm bài, Thư viện, Duyệt/sửa đề
   src/components/      form câu hỏi, báo lỗi, đăng nhập, đoạn văn Markdown
 docs/                  tài liệu kiến trúc
-scripts/               script import mẫu
+scripts/               script import mẫu, đồng bộ database lên Render
+.github/workflows/     CI (GitHub Actions)
+Dockerfile, docker/    image chạy trên Render (frontend + backend)
+render.yaml            cấu hình Render (Blueprint)
 .claude/               cấu hình và skill cho Claude Code
 ```
 

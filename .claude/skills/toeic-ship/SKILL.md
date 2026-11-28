@@ -61,4 +61,10 @@ in this request. For a feature branch, offer a PR into `main`; `gh` may not be l
 compare URL (`https://github.com/ongdinh6/toeic-examination-practice/compare/main...<branch>?expand=1`) and a ready
 PR description.
 
+**Pushing `main` deploys.** GitHub Actions (`.github/workflows/ci.yml`) runs on every push, and Render deploys a
+`main` commit once its checks pass. After pushing `main`, tell the user CI is running and where to see it
+(`https://github.com/ongdinh6/toeic-examination-practice/actions`); if you changed the database schema, remind them
+that a new Flyway migration runs on Render at deploy and that `scripts/sync-db-to-render.sh` refuses to sync until
+both sides are on the same version. New shell scripts need the exec bit (`git update-index --chmod=+x <file>`).
+
 Finish by reporting the commit hash(es), what was verified, and anything left uncommitted.
