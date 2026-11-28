@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, LETTERS, type ExamGroup, type ExamItem, type ExamView, type Letter } from '../api'
 import Passage, { MarkdownText } from '../components/Passage'
+import ReportDialog from '../components/ReportDialog'
 
 function formatClock(totalSeconds: number) {
   const sign = totalSeconds < 0 ? '-' : ''
@@ -79,7 +80,7 @@ export default function ExamPage() {
           return (
             <div key={g.groupId}>
               {header}
-              <GroupBlock group={g} submitted={submitted} onChoose={choose} />
+              <GroupBlock group={g} examId={exam.summary.id} submitted={submitted} onChoose={choose} />
             </div>
           )
         })}
@@ -99,7 +100,12 @@ export default function ExamPage() {
           {items.map((q) => {
             const cls = submitted ? (q.correct ? 'ok' : q.choice ? 'bad' : 'skip') : q.choice ? 'done' : ''
             return (
-              <a key={q.questionId} href={`#q${q.displayNumber}`} className={cls}>
+              <a
+                key={q.questionId}
+                href={`#q${q.displayNumber}`}
+                className={`${cls} ${q.reported ? 'flagged' : ''}`}
+                title={q.reported ? 'Đã báo lỗi' : undefined}
+              >
                 {q.displayNumber}
               </a>
             )
@@ -139,16 +145,25 @@ function ScoreCard({ exam }: { exam: ExamView }) {
 
 function GroupBlock({
   group,
+  examId,
   submitted,
   onChoose,
 }: {
   group: ExamGroup
+  examId: number
   submitted: boolean
   onChoose: (q: ExamItem, c: Letter) => void
 }) {
   const [showPages, setShowPages] = useState(false)
   const questions = group.questions.map((q) => (
-    <QuestionBlock key={q.questionId} q={q} submitted={submitted} onChoose={onChoose} />
+    <QuestionBlock
+      key={q.questionId}
+      q={q}
+      examId={examId}
+      passage={group.rawPassage}
+      submitted={submitted}
+      onChoose={onChoose}
+    />
   ))
   const source = submitted && group.source && (
     <div className="source">
@@ -187,14 +202,20 @@ function GroupBlock({
 
 function QuestionBlock({
   q,
+  examId,
+  passage,
   submitted,
   onChoose,
 }: {
   q: ExamItem
+  examId: number
+  passage: string | null
   submitted: boolean
   onChoose: (q: ExamItem, c: Letter) => void
 }) {
   const [explanation, setExplanation] = useState(q.explanation)
+  const [reporting, setReporting] = useState(false)
+  const [reported, setReported] = useState(q.reported)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -212,9 +233,40 @@ function QuestionBlock({
 
   return (
     <div className="question" id={`q${q.displayNumber}`}>
-      <div className="prompt">
-        <strong>{q.displayNumber}.</strong> {q.prompt}
+      <div className="prompt row">
+        <span className="grow">
+          <strong>{q.displayNumber}.</strong> {q.prompt}
+        </span>
+        <button
+          className={`flag-btn ${reported ? 'on' : ''}`}
+          onClick={() => setReporting(true)}
+          title={reported ? 'Đã báo lỗi câu này — bấm để gửi thêm' : 'Báo lỗi câu hỏi'}
+          aria-label="Báo lỗi câu hỏi"
+        >
+          ⚑
+        </button>
       </div>
+      {reporting && (
+        <ReportDialog
+          questionId={q.questionId}
+          examId={examId}
+          displayNumber={q.displayNumber}
+          passage={passage}
+          initial={{
+            prompt: q.prompt,
+            optionA: q.options.A ?? '',
+            optionB: q.options.B ?? '',
+            optionC: q.options.C ?? '',
+            optionD: q.options.D ?? '',
+            answer: q.answer ?? '',
+          }}
+          onClose={() => setReporting(false)}
+          onSent={() => {
+            setReporting(false)
+            setReported(true)
+          }}
+        />
+      )}
       <div className="options">
         {LETTERS.map((letter) => {
           let cls = 'option'

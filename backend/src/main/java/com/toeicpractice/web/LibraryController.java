@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.toeicpractice.domain.QuestionReport;
 import com.toeicpractice.domain.SourceFile;
 import com.toeicpractice.importing.ImportService;
 import com.toeicpractice.importing.LibraryService;
@@ -107,6 +108,13 @@ public class LibraryController {
         return Map.of("jobId", newJob);
     }
 
+    @PostMapping("/imports/jobs/retry-failed")
+    public Map<String, List<Long>> retryAllFailed() {
+        List<Long> jobIds = imports.retryAllFailed();
+        imports.enqueue(jobIds);
+        return Map.of("jobIds", jobIds);
+    }
+
     // ---- Review ----
 
     @GetMapping("/tests/{id}")
@@ -133,5 +141,45 @@ public class LibraryController {
     public LibraryService.QuestionView updateQuestion(@PathVariable Long id,
             @RequestBody LibraryService.QuestionInput in) {
         return library.updateQuestion(id, in);
+    }
+
+    // ---- Hand-made sections ----
+
+    @PostMapping("/tests/{id}/groups")
+    public Map<String, Long> createGroup(@PathVariable Long id, @RequestBody LibraryService.NewGroupInput in) {
+        return Map.of("groupId", library.createGroup(id, in));
+    }
+
+    @PostMapping("/groups/{id}/questions")
+    public LibraryService.QuestionView addQuestion(@PathVariable Long id,
+            @RequestBody LibraryService.NewQuestionInput in) {
+        return library.addQuestionToGroup(id, in);
+    }
+
+    @DeleteMapping("/groups/{id}")
+    public void deleteGroup(@PathVariable Long id) {
+        library.deleteGroup(id);
+    }
+
+    @DeleteMapping("/questions/{id}")
+    public void deleteQuestion(@PathVariable Long id) {
+        library.deleteQuestion(id);
+    }
+
+    // ---- Reports ----
+
+    @PostMapping("/questions/{id}/reports")
+    public LibraryService.ReportView report(@PathVariable Long id, @RequestBody LibraryService.ReportInput in) {
+        return library.createReport(id, in);
+    }
+
+    @PostMapping("/reports/{id}/resolve")
+    public void resolveReport(@PathVariable Long id) {
+        library.setReportStatus(id, QuestionReport.Status.RESOLVED);
+    }
+
+    @PostMapping("/reports/{id}/reopen")
+    public void reopenReport(@PathVariable Long id) {
+        library.setReportStatus(id, QuestionReport.Status.OPEN);
     }
 }

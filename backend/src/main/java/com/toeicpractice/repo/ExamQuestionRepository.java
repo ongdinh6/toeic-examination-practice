@@ -13,6 +13,8 @@ public interface ExamQuestionRepository extends JpaRepository<ExamQuestion, Long
 
     Optional<ExamQuestion> findByExamIdAndQuestionId(Long examId, Long questionId);
 
+    boolean existsByQuestionIdIn(java.util.Collection<Long> questionIds);
+
     @Query("select distinct eq.questionId from ExamQuestion eq")
     List<Long> findAllUsedQuestionIds();
 }

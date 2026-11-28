@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class ExamServiceTest {
 
     private static ExamService.ExamItem item(int displayNumber) {
-        return new ExamService.ExamItem(1L, displayNumber, "", Map.of(), null, null, null, null);
+        return new ExamService.ExamItem(1L, displayNumber, "", Map.of(), null, null, null, null, false);
     }
 
     @Test

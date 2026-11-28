@@ -162,6 +162,23 @@ public class ImportService {
         return jobs.save(job).id;
     }
 
+    /** Retries every test whose most recent job failed. Returns the new job ids. */
+    @Transactional
+    public List<Long> retryAllFailed() {
+        Map<Long, ImportJob> latestByTest = new HashMap<>();
+        for (ImportJob j : jobs.findTop100ByOrderByIdDesc()) {
+            latestByTest.putIfAbsent(j.testId, j);
+        }
+        List<Long> ids = new ArrayList<>();
+        for (ImportJob j : latestByTest.values()) {
+            if (j.status == ImportJob.Status.FAILED) {
+                ids.add(retry(j.id));
+            }
+        }
+        ids.sort(null);
+        return ids;
+    }
+
     /** Parts extracted so far (keyed by part number) and the answer key, if already read. */
     record Checkpoint(Map<Integer, ExtractedPart> parts, ExtractedAnswers answers) {
     }

@@ -19,6 +19,7 @@ import com.toeicpractice.domain.Exam;
 import com.toeicpractice.domain.ExamQuestion;
 import com.toeicpractice.domain.Question;
 import com.toeicpractice.domain.QuestionGroup;
+import com.toeicpractice.domain.QuestionReport;
 import com.toeicpractice.domain.TestSet;
 import com.toeicpractice.importing.ImportService;
 import com.toeicpractice.importing.LibraryService;
@@ -27,6 +28,7 @@ import com.toeicpractice.repo.BookRepository;
 import com.toeicpractice.repo.ExamQuestionRepository;
 import com.toeicpractice.repo.ExamRepository;
 import com.toeicpractice.repo.QuestionGroupRepository;
+import com.toeicpractice.repo.QuestionReportRepository;
 import com.toeicpractice.repo.QuestionRepository;
 import com.toeicpractice.repo.TestSetRepository;
 import com.toeicpractice.web.ApiException;
@@ -47,10 +49,12 @@ public class ExamService {
     private final TestSetRepository tests;
     private final BookRepository books;
     private final LlmClient llm;
+    private final QuestionReportRepository reports;
     private final ExamGenerator generator = new ExamGenerator(new SecureRandom());
 
     public ExamService(ExamRepository exams, ExamQuestionRepository examQuestions, QuestionRepository questions,
-            QuestionGroupRepository groups, TestSetRepository tests, BookRepository books, LlmClient llm) {
+            QuestionGroupRepository groups, TestSetRepository tests, BookRepository books, LlmClient llm,
+            QuestionReportRepository reports) {
         this.exams = exams;
         this.examQuestions = examQuestions;
         this.questions = questions;
@@ -58,6 +62,7 @@ public class ExamService {
         this.tests = tests;
         this.books = books;
         this.llm = llm;
+        this.reports = reports;
     }
 
     // ---- DTOs ----
@@ -81,12 +86,13 @@ public class ExamService {
     }
 
     public record ExamGroup(Long groupId, int part, QuestionGroup.GroupType groupType, String title,
-            String passage, String source, Long questionFileId, List<Integer> pages, List<ExamItem> questions) {
+            String passage, String source, Long questionFileId, List<Integer> pages, List<ExamItem> questions,
+            String rawPassage) {
     }
 
     /** {@code answer}, {@code correct} and {@code explanation} are only filled in after submission. */
     public record ExamItem(Long questionId, int displayNumber, String prompt, Map<String, String> options,
-            String choice, String answer, Boolean correct, String explanation) {
+            String choice, String answer, Boolean correct, String explanation, boolean reported) {
     }
 
     // ---- Create ----
@@ -183,6 +189,9 @@ public class ExamService {
         Map<Long, Book> bById = books.findAllById(tById.values().stream().map(t -> t.bookId).distinct().toList())
                 .stream().collect(Collectors.toMap(b -> b.id, Function.identity()));
 
+        Set<Long> reported = reports.findByQuestionIdInAndStatus(qById.keySet(), QuestionReport.Status.OPEN)
+                .stream().map(r -> r.questionId).collect(Collectors.toSet());
+
         // Groups in order of their first question; questions keep exam order.
         Map<Long, List<ExamQuestion>> itemsByGroup = new LinkedHashMap<>();
         for (ExamQuestion eq : items) {
@@ -212,12 +221,14 @@ public class ExamService {
                 options.put("C", q.optionC);
                 options.put("D", q.optionD);
                 qViews.add(new ExamItem(q.id, eq.displayNumber, q.prompt, options, eq.choice,
-                        reveal ? q.answer : null, correct, reveal ? q.explanation : null));
+                        reveal ? q.answer : null, correct, reveal ? q.explanation : null, reported.contains(q.id)));
             }
             String source = bById.get(t.bookId).name + " - Test " + t.number;
             groupViews.add(new ExamGroup(g.id, g.part, g.groupType, renumberTitle(g.title, qViews), passage,
                     reveal ? source : null, reveal ? t.questionFileId : null,
-                    reveal ? LibraryService.parsePages(g.sourcePages) : List.of(), qViews));
+                    reveal ? LibraryService.parsePages(g.sourcePages) : List.of(), qViews,
+                    // As stored (original blank numbers), so a suggested correction can be applied as-is.
+                    g.passage));
         }
         List<PartScore> partScores = reveal
                 ? scoreByPart.entrySet().stream().map(e -> new PartScore(e.getKey(), e.getValue()[0], e.getValue()[1])).toList()

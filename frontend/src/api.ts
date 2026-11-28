@@ -28,6 +28,7 @@ export interface TestSummary {
   questionsPerPart: Record<string, number>
   warnings: string[]
   latestJob: JobView | null
+  openReports: number
 }
 
 export interface BookView {
@@ -54,7 +55,36 @@ export interface QuestionView {
   optionC: string | null
   optionD: string | null
   answer: string | null
+  reports: ReportView[]
 }
+
+export interface ReportView {
+  id: number
+  questionId: number
+  examId: number | null
+  reason: string
+  suggestedPrompt: string | null
+  suggestedOptionA: string | null
+  suggestedOptionB: string | null
+  suggestedOptionC: string | null
+  suggestedOptionD: string | null
+  suggestedAnswer: string | null
+  suggestedPassage: string | null
+  status: 'OPEN' | 'RESOLVED'
+  createdAt: string
+}
+
+/** The editable content of one question (used by edit, add and report forms). */
+export interface QuestionFields {
+  prompt: string
+  optionA: string
+  optionB: string
+  optionC: string
+  optionD: string
+  answer: string
+}
+
+export const EMPTY_QUESTION: QuestionFields = { prompt: '', optionA: '', optionB: '', optionC: '', optionD: '', answer: '' }
 
 export interface GroupView {
   id: number
@@ -75,6 +105,7 @@ export interface TestDetail {
   status: TestStatus
   questionFileId: number
   warnings: string[]
+  openReportsPerPart: Record<string, number>
   groups: GroupView[]
 }
 
@@ -108,6 +139,7 @@ export interface ExamItem {
   answer: Letter | null
   correct: boolean | null
   explanation: string | null
+  reported: boolean
 }
 
 export interface ExamGroup {
@@ -120,6 +152,7 @@ export interface ExamGroup {
   questionFileId: number | null
   pages: number[]
   questions: ExamItem[]
+  rawPassage: string | null
 }
 
 export interface ExamView {
@@ -166,13 +199,38 @@ export const api = {
     request<{ jobIds: number[] }>('POST', '/api/imports', body),
   jobs: () => request<JobView[]>('GET', '/api/imports/jobs'),
   retryJob: (id: number) => request<{ jobId: number }>('POST', `/api/imports/jobs/${id}/retry`),
+  retryAllFailed: () => request<{ jobIds: number[] }>('POST', '/api/imports/jobs/retry-failed'),
   test: (id: number) => request<TestDetail>('GET', `/api/tests/${id}`),
   publish: (id: number) => request<void>('POST', `/api/tests/${id}/publish`),
   unpublish: (id: number) => request<void>('POST', `/api/tests/${id}/unpublish`),
   updateGroup: (id: number, body: { title: string | null; passage: string | null; groupType: GroupType }) =>
     request<void>('PUT', `/api/groups/${id}`, body),
-  updateQuestion: (id: number, body: Omit<QuestionView, 'id' | 'number'>) =>
+  updateQuestion: (id: number, body: Omit<QuestionFields, 'answer'> & { answer: string | null }) =>
     request<QuestionView>('PUT', `/api/questions/${id}`, body),
+  createGroup: (
+    testId: number,
+    body: { part: number; groupType: GroupType; title: string; passage: string; questions: QuestionFields[] },
+  ) => request<{ groupId: number }>('POST', `/api/tests/${testId}/groups`, body),
+  addQuestion: (groupId: number, body: QuestionFields) =>
+    request<QuestionView>('POST', `/api/groups/${groupId}/questions`, body),
+  deleteGroup: (id: number) => request<void>('DELETE', `/api/groups/${id}`),
+  deleteQuestion: (id: number) => request<void>('DELETE', `/api/questions/${id}`),
+  reportQuestion: (
+    questionId: number,
+    body: {
+      examId: number | null
+      reason: string
+      suggestedPrompt: string
+      suggestedOptionA: string
+      suggestedOptionB: string
+      suggestedOptionC: string
+      suggestedOptionD: string
+      suggestedAnswer: string
+      suggestedPassage: string | null
+    },
+  ) => request<ReportView>('POST', `/api/questions/${questionId}/reports`, body),
+  resolveReport: (id: number) => request<void>('POST', `/api/reports/${id}/resolve`),
+  reopenReport: (id: number) => request<void>('POST', `/api/reports/${id}/reopen`),
   exams: () => request<ExamSummary[]>('GET', '/api/exams'),
   createExam: (body: { mode: ExamMode; part?: number; questionCount?: number; bookIds: number[] }) =>
     request<ExamSummary>('POST', '/api/exams', body),

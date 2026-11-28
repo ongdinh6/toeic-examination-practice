@@ -510,3 +510,123 @@ fieldset {
     max-height: none;
   }
 }
+
+/* ---- Reports & hand-made sections ---- */
+
+.small-text {
+  font-size: 0.85em;
+}
+
+.label {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+textarea.plain {
+  font-family: inherit;
+  font-size: 1em;
+}
+
+.question-form {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.flag-btn {
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 1.1rem;
+  padding: 0 6px;
+  line-height: 1;
+}
+
+.flag-btn:hover,
+.flag-btn.on {
+  color: var(--bad);
+}
+
+.flag-count {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 99px;
+  font-size: 0.8em;
+  font-weight: 600;
+  background: var(--bad);
+  color: #fff;
+  text-decoration: none;
+}
+
+.qgrid a.flagged {
+  box-shadow: inset 0 -3px 0 var(--bad);
+}
+
+.review-group.flagged {
+  border-color: var(--bad);
+  border-width: 2px;
+}
+
+.question.reported {
+  background: var(--bad-soft);
+  border-left: 4px solid var(--bad);
+  padding-left: 10px;
+}
+
+.report {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px dashed var(--bad);
+  border-radius: 8px;
+  background: var(--card);
+}
+
+.report.resolved {
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+.report .changes {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+
+.report del {
+  color: var(--bad);
+}
+
+.report ins {
+  color: var(--ok);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.add-section {
+  border-style: dashed;
+  padding: 12px;
+}
+
+.new-section {
+  border: 2px solid var(--primary);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.45);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 16px;
+  overflow: auto;
+  z-index: 100;
+}
+
+.modal {
+  width: min(720px, 100%);
+}
+
+.modal h3 {
+  margin: 0;
+}
