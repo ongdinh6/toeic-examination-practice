@@ -1,0 +1,33 @@
+package com.toeicpractice.domain;
+
+import java.time.Instant;
+
+import jakarta.persistence.*;
+
+@Entity
+@Table(name = "exam")
+public class Exam {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    public Long id;
+    public String title;
+    @Enumerated(EnumType.STRING)
+    public Mode mode;
+    public Integer part;
+    @Column(name = "time_limit_seconds")
+    public Integer timeLimitSeconds;
+    @Enumerated(EnumType.STRING)
+    public Status status;
+    @Column(name = "created_at", updatable = false)
+    public Instant createdAt = Instant.now();
+    @Column(name = "submitted_at")
+    public Instant submittedAt;
+    @Column(name = "correct_count")
+    public Integer correctCount;
+    @Column(name = "total_count")
+    public int totalCount;
+
+    public enum Mode { FULL_READING, PART }
+
+    public enum Status { IN_PROGRESS, SUBMITTED }
+}

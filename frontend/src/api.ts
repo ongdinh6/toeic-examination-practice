@@ -1,0 +1,193 @@
+// Types mirror the backend DTOs (records in com.toeicpractice.*).
+
+export type GroupType = 'SINGLE' | 'PASSAGE' | 'DOUBLE' | 'TRIPLE'
+export type TestStatus = 'EMPTY' | 'DRAFT' | 'PUBLISHED'
+export type JobStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED'
+export type ExamMode = 'FULL_READING' | 'PART'
+export type ExamStatus = 'IN_PROGRESS' | 'SUBMITTED'
+export type Letter = 'A' | 'B' | 'C' | 'D'
+export const LETTERS: Letter[] = ['A', 'B', 'C', 'D']
+
+export interface JobView {
+  id: number
+  testId: number
+  status: JobStatus
+  currentStep: string | null
+  error: string | null
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+}
+
+export interface TestSummary {
+  id: number
+  number: number
+  status: TestStatus
+  questionCount: number
+  questionsPerPart: Record<string, number>
+  warnings: string[]
+  latestJob: JobView | null
+}
+
+export interface BookView {
+  id: number
+  name: string
+  section: 'READING' | 'LISTENING'
+  tests: TestSummary[]
+}
+
+export interface FileView {
+  id: number
+  name: string
+  mimeType: string
+  pageCount: number | null
+  sizeBytes: number
+}
+
+export interface QuestionView {
+  id: number
+  number: number
+  prompt: string
+  optionA: string | null
+  optionB: string | null
+  optionC: string | null
+  optionD: string | null
+  answer: string | null
+}
+
+export interface GroupView {
+  id: number
+  part: number
+  groupType: GroupType
+  ordinal: number
+  title: string | null
+  passage: string | null
+  pages: number[]
+  questions: QuestionView[]
+}
+
+export interface TestDetail {
+  id: number
+  bookId: number
+  bookName: string
+  number: number
+  status: TestStatus
+  questionFileId: number
+  warnings: string[]
+  groups: GroupView[]
+}
+
+export interface TestSpec {
+  number: number
+  pageFrom: number
+  pageTo: number
+  keyFileId: number | null
+  keyPageFrom: number | null
+  keyPageTo: number | null
+}
+
+export interface ExamSummary {
+  id: number
+  title: string
+  mode: ExamMode
+  part: number | null
+  status: ExamStatus
+  createdAt: string
+  submittedAt: string | null
+  correctCount: number | null
+  totalCount: number
+}
+
+export interface ExamItem {
+  questionId: number
+  displayNumber: number
+  prompt: string
+  options: Record<Letter, string | null>
+  choice: Letter | null
+  answer: Letter | null
+  correct: boolean | null
+  explanation: string | null
+}
+
+export interface ExamGroup {
+  groupId: number
+  part: number
+  groupType: GroupType
+  title: string | null
+  passage: string | null
+  source: string | null
+  questionFileId: number | null
+  pages: number[]
+  questions: ExamItem[]
+}
+
+export interface ExamView {
+  summary: ExamSummary
+  timeLimitSeconds: number | null
+  partScores: { part: number; correct: number; total: number }[]
+  groups: ExamGroup[]
+}
+
+async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const init: RequestInit = { method }
+  if (body instanceof FormData) {
+    init.body = body
+  } else if (body !== undefined) {
+    init.headers = { 'Content-Type': 'application/json' }
+    init.body = JSON.stringify(body)
+  }
+  const res = await fetch(url, init)
+  if (!res.ok) {
+    let message = `${res.status} ${res.statusText}`
+    try {
+      const data = await res.json()
+      if (data?.message) message = data.message
+    } catch {
+      // body was not JSON
+    }
+    throw new Error(message)
+  }
+  const text = await res.text()
+  return (text ? JSON.parse(text) : undefined) as T
+}
+
+export const api = {
+  books: () => request<BookView[]>('GET', '/api/books'),
+  createBook: (name: string) => request<BookView>('POST', '/api/books', { name, section: 'READING' }),
+  files: () => request<FileView[]>('GET', '/api/files'),
+  upload: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<FileView>('POST', '/api/files', form)
+  },
+  pageUrl: (fileId: number, page: number) => `/api/files/${fileId}/pages/${page}`,
+  startImport: (body: { bookId: number; questionFileId: number; keyFileId: number | null; tests: TestSpec[] }) =>
+    request<{ jobIds: number[] }>('POST', '/api/imports', body),
+  jobs: () => request<JobView[]>('GET', '/api/imports/jobs'),
+  retryJob: (id: number) => request<{ jobId: number }>('POST', `/api/imports/jobs/${id}/retry`),
+  test: (id: number) => request<TestDetail>('GET', `/api/tests/${id}`),
+  publish: (id: number) => request<void>('POST', `/api/tests/${id}/publish`),
+  unpublish: (id: number) => request<void>('POST', `/api/tests/${id}/unpublish`),
+  updateGroup: (id: number, body: { title: string | null; passage: string | null; groupType: GroupType }) =>
+    request<void>('PUT', `/api/groups/${id}`, body),
+  updateQuestion: (id: number, body: Omit<QuestionView, 'id' | 'number'>) =>
+    request<QuestionView>('PUT', `/api/questions/${id}`, body),
+  exams: () => request<ExamSummary[]>('GET', '/api/exams'),
+  createExam: (body: { mode: ExamMode; part?: number; questionCount?: number; bookIds: number[] }) =>
+    request<ExamSummary>('POST', '/api/exams', body),
+  exam: (id: number) => request<ExamView>('GET', `/api/exams/${id}`),
+  answer: (examId: number, questionId: number, choice: Letter | null) =>
+    request<void>('PUT', `/api/exams/${examId}/answers`, { questionId, choice }),
+  submit: (examId: number) => request<ExamView>('POST', `/api/exams/${examId}/submit`),
+  deleteExam: (id: number) => request<void>('DELETE', `/api/exams/${id}`),
+  explain: (questionId: number) =>
+    request<{ explanation: string }>('POST', `/api/questions/${questionId}/explanation`),
+}
+
+export const GROUP_TYPE_LABEL: Record<GroupType, string> = {
+  SINGLE: 'Câu đơn',
+  PASSAGE: 'Đoạn đơn',
+  DOUBLE: 'Đoạn đôi',
+  TRIPLE: 'Đoạn ba',
+}

@@ -1,0 +1,23 @@
+# Source books and audio (copyrighted, large): keep local only
+*.pdf
+*.mp3
+*.png
+*.jpg
+/hacker toeic/
+/YBM Vol 2 - 700+/
+
+# Uploaded files and rendered pages
+/storage/
+
+# Build output
+backend/target/
+frontend/node_modules/
+frontend/dist/
+
+.env
+.idea/
+*.iml
+
+# Local secrets
+backend/src/main/resources/application-local.properties
+
