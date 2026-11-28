@@ -12,5 +12,9 @@ export default function Passage({ text }: { text: string }) {
 }
 
 export function MarkdownText({ text }: { text: string }) {
-  return <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>
+  return (
+    <div className="prose-lite text-sm leading-relaxed">
+      <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>
+    </div>
+  )
 }

@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 A single-user TOEIC practice web app. Tests are imported from PDF books (question book + answer key): an LLM (Gemini free tier by default, Claude optional) reads the pages and stores structured questions, the user reviews and publishes each test, then practises on exams assembled by **mixing groups from different tests and books**. The user writes in Vietnamese; the UI and user-facing error messages are in Vietnamese.
 
 - `backend/` — Spring Boot 4.2, Java 21, Maven wrapper, PostgreSQL + Flyway, Google Gen AI SDK (Gemini), Anthropic Java SDK, PDFBox.
-- `frontend/` — React 19 + Vite + TypeScript, react-router, react-markdown.
+- `frontend/` — React 19 + Vite + TypeScript, react-router, react-markdown, Tailwind CSS v4 (via `@tailwindcss/vite`, no config file). Shared look (`.card`, `.btn`, `.btn-primary`, `.field`, `.label`, `.badge-*`, `.flag-pill`, Markdown `.passage`) is defined once with `@apply` in `src/index.css`; layout/responsive styling is utility classes in components, joined with `cn()` from `src/cn.ts`. Dark mode follows the OS. Mobile-first: responsive grids start from `grid-cols-1`; the exam page uses a sticky side panel on `lg` and a fixed bottom bar below it.
 - `scripts/import-hackers3.sh` — imports Hackers 3 through the API with the known page ranges.
 - `hacker toeic/`, `YBM Vol 2 - 700+/` — source books (copyrighted, git-ignored). Never publish this content.
 - `storage/` (git-ignored) — uploaded files and cached page PNGs, created by the backend.

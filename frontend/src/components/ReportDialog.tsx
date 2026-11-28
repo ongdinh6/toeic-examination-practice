@@ -61,11 +61,13 @@ export default function ReportDialog({
 
   return (
     <Modal title={`Báo lỗi câu ${displayNumber}`} onClose={onClose}>
-      <div className="form">
-        <label>
-          Lý do <span className="error">*</span>
+      <div className="space-y-5">
+        <label className="label">
+          <span>
+            Lý do <span className="text-rose-600">*</span>
+          </span>
           <textarea
-            className="plain"
+            className="field"
             rows={3}
             autoFocus
             placeholder="Ví dụ: đáp án đúng phải là C; lựa chọn (B) bị thiếu chữ; đoạn văn sai chính tả…"
@@ -73,30 +75,42 @@ export default function ReportDialog({
             onChange={(e) => setReason(e.target.value)}
           />
         </label>
-        <div>
-          <div className="label">Bản sửa đề xuất (sửa trực tiếp phần sai)</div>
+        <div className="space-y-2">
+          <div className="text-sm font-medium text-slate-700 dark:text-slate-300">Bản sửa đề xuất (sửa trực tiếp phần sai)</div>
           <QuestionForm value={fields} onChange={setFields} name={`report-${questionId}`} />
           {!initial.answer && (
-            <div className="muted small-text">Bài chưa nộp nên đáp án đang ẩn. Chọn đáp án bạn cho là đúng (không bắt buộc).</div>
+            <p className="muted text-xs">Bài chưa nộp nên đáp án đang ẩn. Chọn đáp án bạn cho là đúng (không bắt buộc).</p>
           )}
         </div>
         {passage !== null && (
-          <div>
-            <label className="inline">
-              <input type="checkbox" checked={editPassage} onChange={(e) => setEditPassage(e.target.checked)} />
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="size-4 accent-indigo-600"
+                checked={editPassage}
+                onChange={(e) => setEditPassage(e.target.checked)}
+              />
               Đoạn văn cũng có lỗi
             </label>
             {editPassage && (
-              <textarea rows={10} value={passageDraft} onChange={(e) => setPassageDraft(e.target.value)} />
+              <textarea
+                className="field font-mono text-xs"
+                rows={10}
+                value={passageDraft}
+                onChange={(e) => setPassageDraft(e.target.value)}
+              />
             )}
           </div>
         )}
-        <div className="row">
-          <button className="primary" onClick={send} disabled={sending}>
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+          {error && <span className="error-text mr-auto">{error}</span>}
+          <button className="btn ml-auto" onClick={onClose}>
+            Hủy
+          </button>
+          <button className="btn btn-primary" onClick={send} disabled={sending}>
             {sending ? 'Đang gửi…' : 'Gửi báo lỗi'}
           </button>
-          <button onClick={onClose}>Hủy</button>
-          {error && <span className="error">{error}</span>}
         </div>
       </div>
     </Modal>
