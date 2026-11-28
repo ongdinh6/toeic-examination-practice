@@ -1,0 +1,186 @@
+# Kiến trúc ứng dụng
+
+Tài liệu này mô tả cách các phần của ứng dụng luyện TOEIC phối hợp với nhau: từ một cuốn sách PDF đến một bài thi
+được trộn từ nhiều đề. Hướng dẫn cài đặt và chạy nằm trong [README](../README.md).
+
+## Tổng quan
+
+```mermaid
+flowchart LR
+    subgraph Browser["Trình duyệt"]
+        UI["React + Vite<br/>(Tailwind CSS)"]
+    end
+    subgraph Backend["Spring Boot (:8081)"]
+        API["REST API /api/**"]
+        Auth["AuthInterceptor<br/>(chặn mặc định)"]
+        Import["Import pipeline<br/>(1 job / đề, chạy tuần tự)"]
+        Exam["Bộ sinh đề + chấm điểm"]
+        Pdf["PDFBox<br/>(cắt trang, render ảnh)"]
+    end
+    DB[("PostgreSQL<br/>Flyway")]
+    Store[["storage/<br/>file PDF, ảnh trang"]]
+    LLM{{"LLM<br/>Gemini (mặc định) · Claude"}}
+
+    UI -- "/api (Vite proxy :5174)" --> Auth --> API
+    API --> Import & Exam
+    Import --> Pdf --> Store
+    Import -- "PDF đề + đáp án" --> LLM
+    Exam -- "giải thích tiếng Việt" --> LLM
+    API & Import & Exam --> DB
+```
+
+| Thành phần | Công nghệ | Thư mục |
+|---|---|---|
+| Frontend | React 19, TypeScript, Vite, react-router, react-markdown, Tailwind CSS v4 | `frontend/` |
+| Backend | Spring Boot 4.2, Java 21, Spring Data JPA (Hibernate), Flyway | `backend/` |
+| Cơ sở dữ liệu | PostgreSQL | migration trong `backend/src/main/resources/db/migration` |
+| Đọc PDF | Apache PDFBox | `backend/.../pdf/` |
+| AI | Google Gen AI SDK (Gemini), Anthropic Java SDK (Claude) | `backend/.../gemini/`, `backend/.../claude/` |
+
+Ứng dụng dành cho **một người dùng**: không có tài khoản học viên; chỉ thư viện đề cần đăng nhập quản trị.
+
+## Mô hình dữ liệu
+
+```mermaid
+erDiagram
+    BOOK ||--o{ TEST_SET : "có"
+    SOURCE_FILE ||--o{ TEST_SET : "trang đề / đáp án"
+    TEST_SET ||--o{ QUESTION_GROUP : "gồm"
+    QUESTION_GROUP ||--|{ QUESTION : "gồm"
+    TEST_SET ||--o{ IMPORT_JOB : "được import bởi"
+    EXAM ||--|{ EXAM_QUESTION : "gồm"
+    QUESTION ||--o{ EXAM_QUESTION : "xuất hiện trong"
+    QUESTION ||--o{ QUESTION_REPORT : "bị báo lỗi"
+
+    TEST_SET { int number  string status "EMPTY | DRAFT | PUBLISHED" }
+    QUESTION_GROUP { int part  string group_type "SINGLE | PASSAGE | DOUBLE | TRIPLE"  text passage "Markdown" }
+    QUESTION { int number  text prompt  text option_a_to_d  char answer  text explanation }
+    EXAM_QUESTION { int display_number  char choice }
+    QUESTION_REPORT { text reason  text suggested_fields  string status "OPEN | RESOLVED" }
+```
+
+- **`QuestionGroup` là đơn vị để trộn đề.** Một câu Part 5 là một nhóm `SINGLE`; một đoạn văn Part 6/7 cùng các câu
+  hỏi của nó là một nhóm `PASSAGE` / `DOUBLE` / `TRIPLE` và không bao giờ bị tách ra.
+- **Bài thi là ảnh chụp cố định.** `ExamQuestion` lưu câu nào, thứ tự nào và số câu hiển thị (`display_number`), nên
+  sửa đề sau này không làm thay đổi bài đã làm. Vì vậy câu hỏi đã nằm trong một bài thi thì không xóa được.
+- Entity chỉ giữ khóa ngoại dạng ID (không dùng quan hệ JPA) để tránh lỗi lazy-loading và giữ truy vấn rõ ràng.
+- Quy ước lưu trữ mà cả prompt AI lẫn frontend dựa vào: đoạn văn là Markdown; chỗ trống Part 6 là `[[131]]`; nhiều văn
+  bản trong một nhóm được ngăn bằng dòng `---`; `source_pages` là số trang tuyệt đối trong file PDF đề.
+
+## Import đề từ PDF
+
+```mermaid
+sequenceDiagram
+    actor Admin
+    participant UI as Thư viện đề
+    participant API as ImportService
+    participant PDF as PdfService
+    participant LLM as Gemini / Claude
+    participant DB as PostgreSQL
+
+    Admin->>UI: upload PDF đề + đáp án, khai báo khoảng trang từng đề
+    UI->>API: POST /api/imports
+    API->>DB: tạo TestSet + ImportJob (QUEUED) cho mỗi đề
+    loop mỗi đề, lần lượt (1 luồng)
+        API->>PDF: cắt trang của đề thành PDF nhỏ (~0,5 MB)
+        loop Part 5, Part 6, Part 7
+            API->>LLM: system prompt + PDF + yêu cầu Part
+            LLM-->>API: JSON theo schema (nhóm, đoạn văn, câu hỏi)
+            API->>DB: lưu checkpoint của Part
+        end
+        API->>LLM: trang đáp án (PDF hoặc ảnh)
+        LLM-->>API: đáp án 101–200
+        API->>DB: ghi nhóm + câu hỏi, đề chuyển sang DRAFT
+    end
+    Admin->>UI: duyệt / sửa, rồi Publish
+```
+
+- **Một lượt gọi cho mỗi Part** giữ phản hồi ngắn và cho phép dùng lại cache prompt (system prompt và PDF giống nhau
+  giữa các lượt).
+- **Checkpoint**: kết quả từng Part được lưu vào `import_job.checkpoint`. Job lỗi giữa chừng (thường do hết hạn mức)
+  khi chạy lại chỉ làm những Part còn thiếu.
+- **Hạn mức Gemini miễn phí** khoảng 20 lượt/ngày cho mỗi model. `app.gemini.model` là danh sách model; model nào hết
+  hạn mức trong ngày sẽ được bỏ qua để chuyển sang model kế tiếp. Lỗi theo phút (429) và quá tải (503) được thử lại.
+- **Kiểm tra sau import** (`LibraryService.warnings`): số câu từng Part so với chuẩn 30/16/54, câu thiếu đáp án hoặc
+  thiếu lựa chọn, số câu trùng. Đề chỉ được publish khi đủ đáp án.
+- Khi cắt PDF, annotation (link) bị loại bỏ vì chúng kéo theo cả các trang khác, làm file phình từ 0,5 MB lên 87 MB.
+
+### Lớp gọi AI
+
+`LlmClient` là interface chung với hai thao tác: `extract` (trả JSON theo kiểu dữ liệu cho trước) và `ask` (trả lời
+Markdown, dùng cho giải thích). Bean được chọn bằng `app.llm.provider`:
+
+| | `GeminiLlmClient` (mặc định) | `ClaudeLlmClient` |
+|---|---|---|
+| Ràng buộc JSON | `responseJsonSchema`, schema sinh từ record Java (`JsonSchemas`) | Structured outputs |
+| Phản hồi dài | Một request, tối đa 65k token | Streaming, tối đa 64k token |
+| Chi phí | Gói miễn phí, xoay vòng model khi hết hạn mức | Trả phí, prompt caching |
+
+## Tạo đề và làm bài
+
+`ExamGenerator` là logic thuần (không truy cập DB) và có unit test riêng.
+
+- **Full Reading**: 30 câu Part 5, 4 đoạn Part 6, rồi Part 7. Các đoạn đơn của Part 7 đi theo **khung số câu của một đề
+  thật chọn ngẫu nhiên** (ví dụ 2-2-2-2-3-3-3-4-4-4), nên tổng vẫn là 29 câu; tiếp theo là 2 đoạn đôi và 3 đoạn ba.
+- **Luyện theo Part**: lấy trọn các nhóm cho đến khi đủ số câu yêu cầu.
+- Nhóm chưa từng xuất hiện trong bài thi nào được ưu tiên trước.
+- Khi hiển thị, câu được đánh số lại liên tục (101, 102, …); chỗ trống `[[n]]` trong đoạn văn và tiêu đề "Questions
+  X-Y" được đổi theo. Đáp án chỉ được trả về sau khi nộp bài.
+- Giải thích AI được tạo khi bấm lần đầu và lưu vào `question.explanation` cho các lần sau.
+
+## Báo lỗi và chỉnh sửa đề
+
+- Trong lúc luyện, mỗi câu có nút ⚑. Báo lỗi gồm lý do (bắt buộc) và bản sửa đề xuất cho đề bài, lựa chọn, đáp án,
+  đoạn văn. Bản sửa dùng đoạn văn gốc (`rawPassage`, số câu gốc) để áp dụng được nguyên vẹn.
+- Màn hình duyệt đề đếm báo lỗi chưa xử lý theo từng Part, tô đỏ câu bị báo, cho phép áp dụng đề xuất vào form và đánh
+  dấu đã xử lý.
+- Quản trị viên có thể tự thêm section (câu Part 5, hoặc đoạn văn kèm nhiều câu) và thêm hoặc xóa câu.
+
+## Đăng nhập và phân quyền
+
+- Một tài khoản quản trị duy nhất, cấu hình bằng `app.admin.username` / `app.admin.password`.
+- Đăng nhập thành công trả cookie `toeic_admin` (HttpOnly, SameSite=Lax, 7 ngày). Phiên được giữ trong bộ nhớ, nên
+  khởi động lại backend sẽ đăng xuất. Sai mật khẩu 5 lần liên tiếp thì tạm khóa 1 phút.
+- `AuthInterceptor` **chặn mặc định** mọi `/api/**`. `AdminAccess.isPublic` liệt kê những gì không cần đăng nhập:
+  làm bài, báo lỗi, giải thích, danh sách bộ sách, ảnh trang gốc và `/api/auth/*`. API mới của thư viện vì vậy tự động
+  cần đăng nhập.
+- Frontend nhận 401 kèm `authRequired: true` và hiện form đăng nhập ngay trong trang Thư viện đề.
+
+## Frontend
+
+| Trang | Đường dẫn | Ghi chú |
+|---|---|---|
+| Luyện đề | `/` | Tạo đề (Full Reading / theo Part), lịch sử làm bài |
+| Làm bài / kết quả | `/exams/:id` | Đồng hồ, lưới câu, nộp bài, giải thích AI, báo lỗi |
+| Thư viện đề | `/library` | Cần đăng nhập. Danh sách đề, tiến độ import, form import |
+| Duyệt / sửa đề | `/library/tests/:id` | Cần đăng nhập. Ảnh trang gốc cạnh dữ liệu, sửa, thêm section, xử lý báo lỗi |
+
+- Giao diện dùng Tailwind CSS v4. Các thành phần dùng chung (`.card`, `.btn`, `.field`, `.badge-*`…) định nghĩa một lần
+  trong `src/index.css`; bố cục dùng utility class trực tiếp. Dark mode theo hệ điều hành.
+- Responsive từ màn hình điện thoại: trang làm bài có cột bên cố định trên màn hình lớn và thanh dưới cố định (đồng hồ,
+  lưới câu, nộp bài) trên điện thoại.
+- `src/api.ts` chứa kiểu dữ liệu khớp với DTO của backend và mọi lời gọi API; `src/auth.tsx` giữ trạng thái đăng nhập.
+
+## Cấu hình
+
+Tất cả nằm trong `backend/src/main/resources/application.properties` và đọc được từ biến môi trường. Thông tin bí mật
+đặt trong `application-local.properties` (đã git-ignore), được nạp qua `spring.config.import`.
+
+| Thuộc tính | Biến môi trường | Mặc định |
+|---|---|---|
+| `spring.datasource.url` | `DB_URL` | `jdbc:postgresql://localhost:5432/toeic_practice` |
+| `spring.datasource.password` | `DB_PASSWORD` | (trống) |
+| `app.llm.provider` | `LLM_PROVIDER` | `gemini` |
+| `app.gemini.api-key` / `app.gemini.model` | `GEMINI_API_KEY` / `GEMINI_MODEL` | danh sách model Flash |
+| `app.claude.api-key` / `app.claude.model` | `ANTHROPIC_API_KEY` / `CLAUDE_MODEL` | `claude-opus-5-5` |
+| `app.admin.username` / `app.admin.password` | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / (trống: không đăng nhập được) |
+| `app.storage-dir` | `APP_STORAGE_DIR` | `../storage` |
+| `server.port` | `PORT` | `8081` |
+
+Thay đổi schema luôn đi kèm migration mới `V<n>__*.sql`; Hibernate chạy ở chế độ `validate`.
+
+## Giới hạn hiện tại
+
+- Mới hỗ trợ phần **Reading** (Part 5–7). Listening cần cắt audio theo từng câu và chưa được làm.
+- Phiên đăng nhập lưu trong bộ nhớ: chỉ phù hợp chạy cục bộ, một tiến trình backend.
+- Tài liệu nguồn là sách có bản quyền: chỉ dùng cá nhân, không đưa lên kho mã hay triển khai công khai.
