@@ -10,6 +10,8 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null)
 
+const LOGGED_OUT: Me = { authenticated: false, username: null, role: null }
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null)
 
@@ -17,9 +19,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     auth
       .me()
       .then(setMe)
-      .catch(() => setMe({ authenticated: false, username: null }))
-    // Any admin call rejected with 401 (e.g. session expired, backend restarted) logs the UI out.
-    const onRequired = () => setMe({ authenticated: false, username: null })
+      .catch(() => setMe(LOGGED_OUT))
+    // Any call rejected with 401 (e.g. session expired, backend restarted) logs the UI out.
+    const onRequired = () => setMe(LOGGED_OUT)
     window.addEventListener(AUTH_REQUIRED_EVENT, onRequired)
     return () => window.removeEventListener(AUTH_REQUIRED_EVENT, onRequired)
   }, [])
@@ -30,7 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await auth.logout().catch(() => undefined)
-    setMe({ authenticated: false, username: null })
+    setMe(LOGGED_OUT)
   }, [])
 
   return <AuthContext.Provider value={{ me, login, logout }}>{children}</AuthContext.Provider>

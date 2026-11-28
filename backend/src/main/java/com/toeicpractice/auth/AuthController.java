@@ -30,15 +30,16 @@ public class AuthController {
     public record LoginInput(String username, String password) {
     }
 
-    public record Me(boolean authenticated, String username) {
+    public record Me(boolean authenticated, String username, Role role) {
     }
 
     @PostMapping("/login")
     public ResponseEntity<Me> login(@RequestBody LoginInput in) {
         String token = auth.login(in.username(), in.password());
+        AuthService.Session s = auth.session(token).orElseThrow();
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookie(token, AuthService.SESSION_TTL).toString())
-                .body(new Me(true, auth.session(token).orElseThrow().username()));
+                .body(new Me(true, s.username(), s.role()));
     }
 
     @PostMapping("/logout")
@@ -46,14 +47,14 @@ public class AuthController {
         auth.logout(AuthInterceptor.tokenOf(request));
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookie("", Duration.ZERO).toString())
-                .body(new Me(false, null));
+                .body(new Me(false, null, null));
     }
 
     @GetMapping("/me")
     public Me me(HttpServletRequest request) {
         return auth.session(AuthInterceptor.tokenOf(request))
-                .map(s -> new Me(true, s.username()))
-                .orElse(new Me(false, null));
+                .map(s -> new Me(true, s.username(), s.role()))
+                .orElse(new Me(false, null, null));
     }
 
     /**

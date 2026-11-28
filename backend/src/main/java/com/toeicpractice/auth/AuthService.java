@@ -18,8 +18,8 @@ import com.toeicpractice.config.AppProperties;
 import com.toeicpractice.web.ApiException;
 
 /**
- * Login for the single admin account configured in {@code app.admin.*}. Sessions are random
- * tokens kept in memory, so restarting the backend logs everyone out.
+ * Login for the two accounts in the config: the admin ({@code app.admin.*}) and the shared learner account
+ * ({@code app.learner.*}). Sessions are random tokens kept in memory, so restarting the backend logs everyone out.
  */
 @Service
 public class AuthService {
@@ -36,7 +36,7 @@ public class AuthService {
     private int failures;
     private Instant lockedUntil = Instant.EPOCH;
 
-    public record Session(String username, Instant expiresAt) {
+    public record Session(String username, Role role, Instant expiresAt) {
     }
 
     @Autowired
@@ -52,17 +52,25 @@ public class AuthService {
     /** Returns a new session token, or throws 401/429/503 with a message for the user. */
     public synchronized String login(String username, String password) {
         AppProperties.Admin admin = props.admin();
-        if (admin == null || isBlank(admin.password())) {
-            throw new ApiException(503, "Chưa cấu hình tài khoản quản trị. Đặt app.admin.username và "
-                    + "app.admin.password trong application-local.properties rồi khởi động lại backend.");
+        AppProperties.Learner learner = props.learner();
+        boolean adminSet = admin != null && !isBlank(admin.password());
+        boolean learnerSet = learner != null && !isBlank(learner.password());
+        if (!adminSet && !learnerSet) {
+            throw new ApiException(503, "Chưa cấu hình tài khoản. Đặt app.admin.password (và app.learner.password "
+                    + "cho tài khoản luyện đề) trong application-local.properties rồi khởi động lại backend.");
         }
         Instant now = clock.instant();
         if (now.isBefore(lockedUntil)) {
             throw new ApiException(429, "Sai mật khẩu quá nhiều lần. Thử lại sau 1 phút.");
         }
-        String expectedUser = isBlank(admin.username()) ? "admin" : admin.username();
-        boolean ok = constantTimeEquals(expectedUser, username) & constantTimeEquals(admin.password(), password);
-        if (!ok) {
+        String adminUser = adminSet ? orDefault(admin.username(), "admin") : null;
+        String learnerUser = learnerSet ? orDefault(learner.username(), "hocvien") : null;
+        // Both accounts are always compared (non-short-circuit &), so timing does not tell which one matched.
+        boolean isAdmin = adminSet & constantTimeEquals(adminUser, username)
+                & constantTimeEquals(adminSet ? admin.password() : null, password);
+        boolean isLearner = learnerSet & constantTimeEquals(learnerUser, username)
+                & constantTimeEquals(learnerSet ? learner.password() : null, password);
+        if (!isAdmin && !isLearner) {
             if (++failures >= MAX_FAILURES) {
                 failures = 0;
                 lockedUntil = now.plus(LOCKOUT);
@@ -73,7 +81,9 @@ public class AuthService {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        sessions.put(token, new Session(expectedUser, now.plus(SESSION_TTL)));
+        sessions.put(token, isAdmin
+                ? new Session(adminUser, Role.ADMIN, now.plus(SESSION_TTL))
+                : new Session(learnerUser, Role.LEARNER, now.plus(SESSION_TTL)));
         return token;
     }
 
@@ -102,6 +112,10 @@ public class AuthService {
         byte[] a = (expected == null ? "" : expected).getBytes(StandardCharsets.UTF_8);
         byte[] b = (actual == null ? "" : actual).getBytes(StandardCharsets.UTF_8);
         return MessageDigest.isEqual(a, b);
+    }
+
+    private static String orDefault(String s, String fallback) {
+        return isBlank(s) ? fallback : s;
     }
 
     private static boolean isBlank(String s) {

@@ -138,13 +138,15 @@ Markdown, dùng cho giải thích). Bean được chọn bằng `app.llm.provide
 
 ## Đăng nhập và phân quyền
 
-- Một tài khoản quản trị duy nhất, cấu hình bằng `app.admin.username` / `app.admin.password`.
+- Hai tài khoản trong cấu hình: **quản trị** (`app.admin.*`, toàn quyền) và **luyện đề dùng chung**
+  (`app.learner.*`, mặc định tên `hocvien`). Đề lấy từ sách có bản quyền nên không có gì mở cho người chưa đăng nhập.
 - Đăng nhập thành công trả cookie `toeic_admin` (HttpOnly, SameSite=Lax, 7 ngày). Phiên được giữ trong bộ nhớ, nên
   khởi động lại backend sẽ đăng xuất. Sai mật khẩu 5 lần liên tiếp thì tạm khóa 1 phút.
-- `AuthInterceptor` **chặn mặc định** mọi `/api/**`. `AdminAccess.isPublic` liệt kê những gì không cần đăng nhập:
-  làm bài, báo lỗi, giải thích, danh sách bộ sách, ảnh trang gốc và `/api/auth/*`. API mới của thư viện vì vậy tự động
-  cần đăng nhập.
-- Frontend nhận 401 kèm `authRequired: true` và hiện form đăng nhập ngay trong trang Thư viện đề.
+- `AuthInterceptor` **chặn mặc định** mọi `/api/**`. `ApiAccess.required` trả về quyền cần có: không cần gì cho
+  `/api/auth/*`; `LEARNER` cho làm bài, báo lỗi, giải thích, danh sách bộ sách và ảnh trang gốc; `ADMIN` cho mọi thứ
+  còn lại. API mới của thư viện vì vậy tự động chỉ dành cho quản trị viên.
+- Chưa đăng nhập → 401 kèm `authRequired: true`, frontend hiện form đăng nhập thay cho trang. Tài khoản luyện đề gọi
+  API thư viện → 403; menu *Thư viện đề* chỉ hiện với quản trị viên.
 
 ## Frontend
 
@@ -175,6 +177,7 @@ Tất cả nằm trong `backend/src/main/resources/application.properties` và �
 | `app.gemini.api-key` / `app.gemini.model` | `GEMINI_API_KEY` / `GEMINI_MODEL` | danh sách model Flash |
 | `app.claude.api-key` / `app.claude.model` | `ANTHROPIC_API_KEY` / `CLAUDE_MODEL` | `claude-opus-5-5` |
 | `app.admin.username` / `app.admin.password` | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / (trống: không đăng nhập được) |
+| `app.learner.username` / `app.learner.password` | `LEARNER_USERNAME` / `LEARNER_PASSWORD` | `hocvien` / (trống: tắt tài khoản luyện đề) |
 | `app.storage-dir` | `APP_STORAGE_DIR` | `../storage` |
 | `app.auth.secure-cookie` | `APP_AUTH_SECURE_COOKIE` | `false` (`true` trên Render) |
 | `server.port` | `PORT` | `8081` |

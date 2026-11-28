@@ -1,17 +1,31 @@
 package com.toeicpractice.auth;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-class AdminAccessTest {
+class ApiAccessTest {
 
     @ParameterizedTest
     @CsvSource({
             "POST, /api/auth/login",
+            "POST, /api/auth/logout",
             "GET, /api/auth/me",
+            "GET, /",
+            "GET, /exams/5",
+            "GET, /assets/index.js",
+    })
+    void onlyLoginAndTheAppShellAreOpen(String method, String path) {
+        assertNull(ApiAccess.required(method, path));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
             "GET, /api/books",
             "GET, /api/exams",
             "GET, /api/exams/5",
@@ -23,8 +37,8 @@ class AdminAccessTest {
             "POST, /api/questions/12/explanation",
             "GET, /api/files/1/pages/20",
     })
-    void practiceIsOpen(String method, String path) {
-        assertTrue(AdminAccess.isPublic(method, path));
+    void practiceNeedsTheLearnerAccount(String method, String path) {
+        assertEquals(Role.LEARNER, ApiAccess.required(method, path));
     }
 
     @ParameterizedTest
@@ -48,7 +62,14 @@ class AdminAccessTest {
             "GET, /api/some-new-endpoint",
             "PATCH, /api/exams/5",
     })
-    void libraryNeedsLogin(String method, String path) {
-        assertFalse(AdminAccess.isPublic(method, path));
+    void libraryNeedsTheAdmin(String method, String path) {
+        assertEquals(Role.ADMIN, ApiAccess.required(method, path));
+    }
+
+    @Test
+    void adminCanPractiseButLearnerCannotManageTheLibrary() {
+        assertTrue(Role.ADMIN.allows(Role.LEARNER));
+        assertTrue(Role.LEARNER.allows(Role.LEARNER));
+        assertFalse(Role.LEARNER.allows(Role.ADMIN));
     }
 }

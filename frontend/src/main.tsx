@@ -16,12 +16,26 @@ createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <Routes>
           <Route element={<App />}>
-            <Route index element={<Home />} />
-            <Route path="exams/:id" element={<ExamPage />} />
+            <Route
+              index
+              element={
+                <RequireLogin>
+                  <Home />
+                </RequireLogin>
+              }
+            />
+            <Route
+              path="exams/:id"
+              element={
+                <RequireLogin>
+                  <ExamPage />
+                </RequireLogin>
+              }
+            />
             <Route
               path="library"
               element={
-                <RequireLogin>
+                <RequireLogin admin>
                   <Library />
                 </RequireLogin>
               }
@@ -29,7 +43,7 @@ createRoot(document.getElementById('root')!).render(
             <Route
               path="library/tests/:id"
               element={
-                <RequireLogin>
+                <RequireLogin admin>
                   <ReviewTest />
                 </RequireLogin>
               }

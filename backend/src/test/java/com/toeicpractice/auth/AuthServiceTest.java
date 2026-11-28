@@ -38,7 +38,8 @@ class AuthServiceTest {
     }
 
     private static AppProperties props(String user, String password) {
-        return new AppProperties("storage", null, null, null, new AppProperties.Admin(user, password), null);
+        return new AppProperties("storage", null, null, null, new AppProperties.Admin(user, password),
+                new AppProperties.Learner("hocvien", "luyende"), null);
     }
 
     private final TestClock clock = new TestClock();
@@ -48,6 +49,24 @@ class AuthServiceTest {
     void correctPasswordGivesASession() {
         String token = auth.login("dinh", "s3cret");
         assertEquals("dinh", auth.session(token).orElseThrow().username());
+        assertEquals(Role.ADMIN, auth.session(token).orElseThrow().role());
+    }
+
+    @Test
+    void sharedLearnerAccountGetsTheLearnerRole() {
+        AuthService.Session s = auth.session(auth.login("hocvien", "luyende")).orElseThrow();
+        assertEquals("hocvien", s.username());
+        assertEquals(Role.LEARNER, s.role());
+        // the learner password does not open the admin account, nor the other way round
+        assertThrows(ApiException.class, () -> auth.login("dinh", "luyende"));
+        assertThrows(ApiException.class, () -> auth.login("hocvien", "s3cret"));
+    }
+
+    @Test
+    void learnerCanLogInWithoutAnAdminPassword() {
+        AuthService learnerOnly = new AuthService(props("admin", ""), clock);
+        assertEquals(Role.LEARNER, learnerOnly.session(learnerOnly.login("hocvien", "luyende")).orElseThrow().role());
+        assertThrows(ApiException.class, () -> learnerOnly.login("admin", ""));
     }
 
     @Test
@@ -84,7 +103,8 @@ class AuthServiceTest {
 
     @Test
     void missingPasswordConfigIsReported() {
-        AuthService unconfigured = new AuthService(props("admin", ""), clock);
+        AuthService unconfigured = new AuthService(new AppProperties("storage", null, null, null,
+                new AppProperties.Admin("admin", ""), new AppProperties.Learner("hocvien", ""), null), clock);
         assertEquals(503, assertThrows(ApiException.class, () -> unconfigured.login("admin", "")).status());
     }
 }
