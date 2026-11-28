@@ -14,7 +14,7 @@ projects, secrets baked into the jar, and a sandbox that blocks opening server p
 | Backend (Spring Boot) | `backend/` | **8081** |
 | Frontend (Vite) | `frontend/` | **5174** (proxies `/api` → 8081) |
 
-The `portfolio` database is shared with the user's Portfolio app: its tables (and its own Flyway history) are in
+The `portfolio` database is shared with the user's Portfolio app: its tables are in
 `public`; ours are in `toeic`. Never write to `public` there. `toeic_practice` is an old backup copy. Port **5432**
 is a separate PostgreSQL 17 install and **8080 / 5173** belong to the user's other apps
 (`PortfolioApplication`, another Node server). Never stop those processes — they are not ours.
@@ -31,7 +31,7 @@ is a separate PostgreSQL 17 install and **8080 / 5173** belong to the user's oth
      `application-local.properties` at build time, so rebuild after changing passwords or keys.
 
    Run it in the background and wait for `Started BackendApplication` (or `Application run failed`) in its log with an
-   until-loop; Flyway migrations run at startup. `mvn clean` fails while the jar is running — stop it first.
+   until-loop; `schema.sql` creates missing tables at startup. `mvn clean` fails while the jar is running — stop it first.
 3. **Frontend**: `npm run dev` in `frontend/` (background). Port 5174 is pinned with `strictPort`.
 
 Starting servers needs the sandbox disabled (binding a port fails with "Permission denied" inside it); the same
@@ -52,7 +52,7 @@ Library endpoints answer 401 without the admin session — that is expected, not
 
 - `Port 8081 was already in use` → an earlier backend is still running; stop it (it's ours) and retry.
 - `password authentication failed` → wrong port/instance (5432 vs 5433) or password in `application-local.properties`.
-- Hibernate `validate` errors at startup → a schema change without a Flyway migration; add `db/migration/V<n>__*.sql`.
+- Hibernate `validate` errors at startup → a schema change missing from `schema.sql`; add an idempotent `ALTER TABLE ... IF NOT EXISTS` at its end.
 - Two constructors in a Spring bean → mark the production one `@Autowired` ("No default constructor found").
 - Headless browser screenshots: Edge/Chrome headless has a ~492px minimum viewport. For true phone widths, load the
   page in a 390px `<iframe>` from a temporary file in `frontend/public/` (same origin), and delete it afterwards.

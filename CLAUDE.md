@@ -6,10 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A single-user TOEIC practice web app. Tests are imported from PDF books (question book + answer key): an LLM (Gemini free tier by default, Claude optional) reads the pages and stores structured questions, the user reviews and publishes each test, then practises on exams assembled by **mixing groups from different tests and books**. The user writes in Vietnamese; the UI and user-facing error messages are in Vietnamese.
 
-- `backend/` — Spring Boot 4.2, Java 21, Maven wrapper, PostgreSQL + Flyway, Google Gen AI SDK (Gemini), Anthropic Java SDK, PDFBox.
+- `backend/` — Spring Boot 4.2, Java 21, Maven wrapper, PostgreSQL (no Flyway: tables come from an idempotent `schema.sql`), Google Gen AI SDK (Gemini), Anthropic Java SDK, PDFBox.
 - `frontend/` — React 19 + Vite + TypeScript, react-router, react-markdown, Tailwind CSS v4 (via `@tailwindcss/vite`, no config file). Shared look (`.card`, `.btn`, `.btn-primary`, `.field`, `.label`, `.badge-*`, `.flag-pill`, Markdown `.passage`) is defined once with `@apply` in `src/index.css`; layout/responsive styling is utility classes in components, joined with `cn()` from `src/cn.ts`. Dark mode follows the OS. Mobile-first: responsive grids start from `grid-cols-1`; the exam page uses a sticky side panel on `lg` and a fixed bottom bar below it.
 - `scripts/import-hackers3.sh` — imports Hackers 3 through the API with the known page ranges.
-- CI/CD: `.github/workflows/ci.yml` (backend tests, frontend lint+build, Docker build) gates deploys; `render.yaml` (Render Blueprint, free plan, Singapore) deploys `main` only when checks pass (`autoDeployTrigger: checksPass`). `Dockerfile` bundles the Vite build into Spring Boot's `static/` (served with `web/SpaController` fallback for client routes); `docker/entrypoint.sh` converts Render's `DATABASE_URL` to JDBC. Render's disk is ephemeral and RAM 512 MB, so books are imported locally and copied with `scripts/sync-db-to-render.sh` (replaces all app data on Render in one transaction; schema versions must match). Pushing to `main` deploys — CI must stay green; `.sh`/`mvnw` must keep LF endings and the exec bit (`.gitattributes`, `git update-index --chmod=+x`).
+- CI/CD: `.github/workflows/ci.yml` (backend tests, frontend lint+build, Docker build) gates deploys; `render.yaml` (Render Blueprint, free plan, Singapore) deploys `main` only when checks pass (`autoDeployTrigger: checksPass`). `Dockerfile` bundles the Vite build into Spring Boot's `static/` (served with `web/SpaController` fallback for client routes); The app uses Render's internal PostgreSQL: `config/DatabaseUrlEnvironmentPostProcessor` turns `DATABASE_URL` (`postgresql://user:pass@host/db`) into `DB_URL`/`DB_USERNAME`/`DB_PASSWORD`. Render's disk is ephemeral and RAM 512 MB, so books are imported locally and copied with `scripts/sync-db-to-render.sh` (replaces all app data on Render in one transaction; the app tables' columns must match on both sides). Pushing to `main` deploys — CI must stay green; `.sh`/`mvnw` must keep LF endings and the exec bit (`.gitattributes`, `git update-index --chmod=+x`).
 - `docs/ARCHITECTURE.md` — human-facing architecture (Vietnamese, Mermaid diagrams); `README.md` — setup and usage. Keep both in sync when the architecture, config or setup changes.
 - `.claude/skills/` — project skills: `toeic-import-book` (import a book, retry failed imports, verify with `scripts/check_import.py`), `toeic-dev-run` (start/restart DB, backend, frontend; ports and machine quirks), `toeic-ship` (verify, secret/book checks, commit format, push). Use them for those tasks.
 - `hacker toeic/`, `YBM Vol 2 - 700+/` — source books (copyrighted, git-ignored). Never publish this content.
@@ -20,7 +20,7 @@ A single-user TOEIC practice web app. Tests are imported from PDF books (questio
 ```bash
 # Backend (from backend/). Uses the local PostgreSQL 19 service (postgresql-x64-19, port 5433;
 # PostgreSQL 17 on 5432 is a different install), database `portfolio` shared with the user's Portfolio app:
-# all TOEIC tables and their Flyway history live in schema `toeic` (app.db.schema=toeic + ?currentSchema=toeic
+# all TOEIC tables live in schema `toeic` (app.db.schema=toeic + ?currentSchema=toeic
 # in application-local.properties). Never touch the `public` schema there - it belongs to the Portfolio app.
 # The old database `toeic_practice` is kept only as a backup.
 ./mvnw spring-boot:run      # :8081, reads secrets from application-local.properties
@@ -33,7 +33,7 @@ npm run build    # tsc + vite build
 npm run lint     # oxlint
 ```
 
-Config is in `backend/src/main/resources/application.properties` (env vars `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `LLM_PROVIDER` = `gemini`|`claude`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `APP_STORAGE_DIR`). Secrets go in the git-ignored `application-local.properties` next to it, imported via `spring.config.import`. Schema changes go in a new `db/migration/V<n>__*.sql`; Hibernate runs with `ddl-auto=validate`.
+Config is in `backend/src/main/resources/application.properties` (env vars `DATABASE_URL` or `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `LLM_PROVIDER` = `gemini`|`claude`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `APP_STORAGE_DIR`). Secrets go in the git-ignored `application-local.properties` next to it, imported via `spring.config.import`. There is no Flyway: `src/main/resources/schema.sql` runs at every startup (`spring.sql.init.mode=always`) and must stay idempotent (`CREATE ... IF NOT EXISTS`). A schema change = update the `CREATE` statement for new databases **and** append an idempotent change (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS ...`) for existing ones (local and Render); Hibernate runs with `ddl-auto=validate`.
 
 ## Architecture
 

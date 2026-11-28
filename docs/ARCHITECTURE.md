@@ -17,7 +17,7 @@ flowchart LR
         Exam["Bộ sinh đề + chấm điểm"]
         Pdf["PDFBox<br/>(cắt trang, render ảnh)"]
     end
-    DB[("PostgreSQL<br/>Flyway")]
+    DB[("PostgreSQL<br/>schema.sql")]
     Store[["storage/<br/>file PDF, ảnh trang"]]
     LLM{{"LLM<br/>Gemini (mặc định) · Claude"}}
 
@@ -32,8 +32,8 @@ flowchart LR
 | Thành phần | Công nghệ | Thư mục |
 |---|---|---|
 | Frontend | React 19, TypeScript, Vite, react-router, react-markdown, Tailwind CSS v4 | `frontend/` |
-| Backend | Spring Boot 4.2, Java 21, Spring Data JPA (Hibernate), Flyway | `backend/` |
-| Cơ sở dữ liệu | PostgreSQL | migration trong `backend/src/main/resources/db/migration` |
+| Backend | Spring Boot 4.2, Java 21, Spring Data JPA (Hibernate) | `backend/` |
+| Cơ sở dữ liệu | PostgreSQL | bảng tạo bởi `backend/src/main/resources/schema.sql` |
 | Đọc PDF | Apache PDFBox | `backend/.../pdf/` |
 | AI | Google Gen AI SDK (Gemini), Anthropic Java SDK (Claude) | `backend/.../gemini/`, `backend/.../claude/` |
 
@@ -168,7 +168,7 @@ Tất cả nằm trong `backend/src/main/resources/application.properties` và �
 
 | Thuộc tính | Biến môi trường | Mặc định |
 |---|---|---|
-| `spring.datasource.url` | `DB_URL` | `jdbc:postgresql://localhost:5432/toeic_practice` |
+| `spring.datasource.url` | `DB_URL` (hoặc `DATABASE_URL` dạng `postgresql://…`) | `jdbc:postgresql://localhost:5432/toeic_practice` |
 | `spring.datasource.password` | `DB_PASSWORD` | (trống) |
 | `app.db.schema` | `DB_SCHEMA` | `public` (dùng schema riêng, ví dụ `toeic`, khi chung database với ứng dụng khác) |
 | `app.llm.provider` | `LLM_PROVIDER` | `gemini` |
@@ -179,7 +179,7 @@ Tất cả nằm trong `backend/src/main/resources/application.properties` và �
 | `app.auth.secure-cookie` | `APP_AUTH_SECURE_COOKIE` | `false` (`true` trên Render) |
 | `server.port` | `PORT` | `8081` |
 
-Thay đổi schema luôn đi kèm migration mới `V<n>__*.sql`; Hibernate chạy ở chế độ `validate`.
+Không dùng Flyway: `schema.sql` chạy mỗi lần khởi động (`spring.sql.init.mode=always`) và chỉ gồm câu lệnh idempotent (`IF NOT EXISTS`). Thay đổi schema = sửa câu `CREATE` cho database mới và thêm câu `ALTER ... IF NOT EXISTS` ở cuối file cho database đã có; Hibernate chạy ở chế độ `validate`.
 
 ## CI/CD và triển khai
 
@@ -206,8 +206,9 @@ flowchart TB
   `application-local*.properties` bị xóa trước khi build để bí mật không bao giờ nằm trong image.
 - **Định tuyến phía client**: `SpaController` trả `index.html` cho `/library/**` và `/exams/**` để tải lại trang
   hoặc mở link trực tiếp vẫn chạy. Ở môi trường dev, Vite đảm nhận việc này.
-- **Kết nối database**: Render cung cấp `DATABASE_URL` dạng `postgresql://user:pass@host/db`; `docker/entrypoint.sh`
-  đổi nó thành JDBC URL không kèm mật khẩu, còn tài khoản lấy từ `DB_USERNAME` / `DB_PASSWORD`.
+- **Kết nối database**: ứng dụng dùng database PostgreSQL nội bộ của Render, được cung cấp qua `DATABASE_URL`
+  dạng `postgresql://user:pass@host/db`; `config/DatabaseUrlEnvironmentPostProcessor` tách nó thành JDBC URL,
+  tên đăng nhập và mật khẩu (`DB_URL` / `DB_USERNAME` / `DB_PASSWORD`, giá trị đặt tường minh được ưu tiên).
 - **Deploy có kiểm soát**: `autoDeployTrigger: checksPass` khiến Render chỉ deploy commit trên `main` khi mọi check
   CI đã xanh.
 - **Bảo mật khi chạy HTTPS**: `APP_AUTH_SECURE_COOKIE=true` thêm cờ `Secure` cho cookie phiên.

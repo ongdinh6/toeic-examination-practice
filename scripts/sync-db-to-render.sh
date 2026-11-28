@@ -15,7 +15,7 @@
 #     PG_BIN               optional folder with pg_dump/psql matching the local server version
 #     SYNC_YES=1           skip the confirmation prompt
 #
-# The Render app must have started at least once so Flyway has created the schema there.
+# The Render app must have started at least once so schema.sql has created the tables there.
 set -euo pipefail
 
 : "${RENDER_DATABASE_URL:?Set RENDER_DATABASE_URL to the External Database URL of toeic-db on Render}"
@@ -31,17 +31,18 @@ PG_DUMP=${PG_BIN:+$PG_BIN/}pg_dump
 # Children before parents does not matter for TRUNCATE ... CASCADE, but the list must cover every app table.
 TABLES=(book source_file test_set question_group question import_job exam exam_question question_report)
 
-# $1 = connection URL, $2 = schema
-schema_version() {
-  "$PSQL" "$1" -tAc "select coalesce(max(version::int), 0) from $2.flyway_schema_history where success" 2>/dev/null || echo "?"
+# Fingerprint of the app tables' columns. $1 = connection URL, $2 = schema
+table_list=$(printf "'%s'," "${TABLES[@]}"); table_list=${table_list%,}
+schema_fingerprint() {
+  "$PSQL" "$1" -tAc "select md5(coalesce(string_agg(table_name || '.' || column_name || ':' || data_type, ',' order by table_name, column_name), '')) from information_schema.columns where table_schema = '$2' and table_name in ($table_list)" 2>/dev/null || echo "?"
 }
 
-echo "Checking schema versions…"
-local_version=$(schema_version "$LOCAL_DB_URL" "$LOCAL_SCHEMA")
-render_version=$(schema_version "$RENDER_DATABASE_URL" "$RENDER_SCHEMA")
-echo "  local: V$local_version   render: V$render_version"
-if [ "$local_version" != "$render_version" ]; then
-  echo "Schema versions differ. Deploy the current code to Render (or update local) first." >&2
+echo "Checking that both databases have the same tables…"
+local_schema=$(schema_fingerprint "$LOCAL_DB_URL" "$LOCAL_SCHEMA")
+render_schema=$(schema_fingerprint "$RENDER_DATABASE_URL" "$RENDER_SCHEMA")
+echo "  local: $local_schema   render: $render_schema"
+if [ "$local_schema" = "?" ] || [ "$local_schema" != "$render_schema" ]; then
+  echo "Schemas differ. Deploy the current code to Render (or restart the local backend) first." >&2
   exit 1
 fi
 

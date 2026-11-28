@@ -64,7 +64,7 @@ PR description.
 **Pushing `main` deploys.** GitHub Actions (`.github/workflows/ci.yml`) runs on every push, and Render deploys a
 `main` commit once its checks pass. After pushing `main`, tell the user CI is running and where to see it
 (`https://github.com/ongdinh6/toeic-examination-practice/actions`); if you changed the database schema, remind them
-that a new Flyway migration runs on Render at deploy and that `scripts/sync-db-to-render.sh` refuses to sync until
-both sides are on the same version. New shell scripts need the exec bit (`git update-index --chmod=+x <file>`).
+that `schema.sql` applies it on Render at deploy (so the change must be idempotent) and that
+`scripts/sync-db-to-render.sh` refuses to sync until both sides have the same columns. New shell scripts need the exec bit (`git update-index --chmod=+x <file>`).
 
 Finish by reporting the commit hash(es), what was verified, and anything left uncommitted.

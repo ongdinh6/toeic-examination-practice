@@ -24,7 +24,7 @@ từng trang và chuyển thành ngân hàng câu hỏi. Sau khi bạn duyệt, 
 | | |
 |---|---|
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS v4 |
-| Backend | Java 21, Spring Boot 4.2, Spring Data JPA, Flyway |
+| Backend | Java 21, Spring Boot 4.2, Spring Data JPA, PostgreSQL |
 | Cơ sở dữ liệu | PostgreSQL |
 | PDF | Apache PDFBox |
 | AI | Google Gemini (Gen AI SDK), Anthropic Claude (Java SDK) |
@@ -46,7 +46,7 @@ Chi tiết thiết kế: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 CREATE DATABASE toeic_practice;
 ```
 
-Bảng được tạo tự động bằng Flyway khi backend khởi động lần đầu.
+Bảng được tạo tự động từ `schema.sql` mỗi khi backend khởi động (chỉ tạo bảng còn thiếu, không đụng dữ liệu).
 
 ### 2. Cấu hình cá nhân
 
@@ -122,7 +122,7 @@ flowchart LR
 2. Khi được hỏi, nhập `GEMINI_API_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD` (sau này sửa ở tab *Environment*).
    Nếu bạn tạo web service thủ công thay vì qua Blueprint, chỉ cần thêm biến `DATABASE_URL` = *Internal Database URL*
    của database; tên đăng nhập và mật khẩu được lấy từ chuỗi đó. Đặt thêm `APP_AUTH_SECURE_COOKIE=true`.
-3. Chờ lần deploy đầu tiên xong (Flyway tạo bảng), rồi đưa ngân hàng câu hỏi từ máy local lên:
+3. Chờ lần deploy đầu tiên xong (`schema.sql` tạo bảng trong database PostgreSQL nội bộ của Render), rồi đưa ngân hàng câu hỏi từ máy local lên:
    ```bash
    RENDER_DATABASE_URL='<External Database URL của toeic-db>' scripts/sync-db-to-render.sh
    ```
@@ -145,7 +145,7 @@ cd frontend && npm run build             # kiểm tra kiểu + build
 cd frontend && npm run lint              # oxlint
 ```
 
-Thay đổi schema: thêm migration mới `backend/src/main/resources/db/migration/V<n>__mo_ta.sql`.
+Thay đổi schema: sửa `backend/src/main/resources/schema.sql` — cập nhật câu `CREATE TABLE IF NOT EXISTS` cho database mới **và** thêm câu idempotent (ví dụ `ALTER TABLE ... ADD COLUMN IF NOT EXISTS ...`) ở cuối file cho database đã có.
 
 ### Cấu trúc thư mục
 
@@ -159,7 +159,7 @@ backend/               Spring Boot API
     llm/ gemini/ claude/   lớp gọi AI
     pdf/               lưu file, cắt trang, render ảnh trang
     web/               REST controller
-  src/main/resources/db/migration/   Flyway
+  src/main/resources/schema.sql      tạo bảng khi khởi động
 frontend/              React + Vite
   src/pages/           Luyện đề, Làm bài, Thư viện, Duyệt/sửa đề
   src/components/      form câu hỏi, báo lỗi, đăng nhập, đoạn văn Markdown
