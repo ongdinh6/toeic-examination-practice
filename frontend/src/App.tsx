@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
+import { useAuth } from './auth'
 import { cn } from './cn'
 
 const YEAR = new Date().getFullYear()
@@ -12,6 +13,7 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
   )
 
 export default function App() {
+  const { me, logout } = useAuth()
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
@@ -30,6 +32,18 @@ export default function App() {
               <span className="hidden sm:inline">Thư viện đề</span>
               <span className="sm:hidden">Thư viện</span>
             </NavLink>
+            {me?.authenticated && (
+              <button
+                onClick={logout}
+                title={`Đăng xuất (${me.username})`}
+                className="cursor-pointer rounded-lg px-2 py-2 text-sm font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 sm:px-3 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+              >
+                <span className="hidden sm:inline">Đăng xuất</span>
+                <span className="sm:hidden" aria-label="Đăng xuất">
+                  ⎋
+                </span>
+              </button>
+            )}
           </nav>
         </div>
       </header>

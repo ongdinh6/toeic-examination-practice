@@ -173,16 +173,34 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   const res = await fetch(url, init)
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`
+    let authRequired = false
     try {
       const data = await res.json()
       if (data?.message) message = data.message
+      authRequired = data?.authRequired === true
     } catch {
       // body was not JSON
     }
+    // An admin-only call without a valid session: let the login gate show the login form again.
+    if (res.status === 401 && authRequired) window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))
     throw new Error(message)
   }
   const text = await res.text()
   return (text ? JSON.parse(text) : undefined) as T
+}
+
+/** Fired when the backend answers 401 because the admin session is missing or expired. */
+export const AUTH_REQUIRED_EVENT = 'auth-required'
+
+export interface Me {
+  authenticated: boolean
+  username: string | null
+}
+
+export const auth = {
+  me: () => request<Me>('GET', '/api/auth/me'),
+  login: (username: string, password: string) => request<Me>('POST', '/api/auth/login', { username, password }),
+  logout: () => request<Me>('POST', '/api/auth/logout'),
 }
 
 export const api = {
