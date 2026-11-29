@@ -31,6 +31,17 @@ Run what the change touches — normally both:
 
 Report failures instead of committing. `PdfServiceTest` skips itself when the books aren't present; that's fine.
 
+Changes that need a matching edit elsewhere, or they break only in production:
+
+- **New top-level frontend route** (`frontend/src/main.tsx`): add it to `web/SpaController` and to the cases in
+  `SpaCacheFilterTest`. Without it, reloading that page on Render gives a 404.
+- **New API endpoint**: check its role in `auth/ApiAccess`. Unlisted endpoints default to admin-only. Extend
+  `ApiAccessTest` to cover it.
+- **New table**: add a Flyway migration, and add the table to `TABLES` in `scripts/sync-db-to-render.sh` in FK order.
+  Otherwise the sync fails or leaves stale rows.
+- **Avatar keys**: `auth/Avatars` and `frontend/src/avatars.ts` must list the same keys.
+- **Config or architecture change**: update `docs/ARCHITECTURE.md`, `README.md` and `CLAUDE.md` in the same commit.
+
 ## 3. Safety checks
 
 - `git check-ignore -q backend/src/main/resources/application-local.properties` must succeed.
@@ -41,7 +52,9 @@ Report failures instead of committing. `PdfServiceTest` skips itself when the bo
 
 ## 4. Commit
 
-Stage explicitly (`git add -A` is fine after the checks above). Message format used in this repo:
+Stage files by path. Use `git add -A` only when every changed and untracked file belongs to this work. The user
+sometimes keeps files out of a branch (e.g. `scripts/import-hackers2.sh` stays untracked until the Hackers 2 work
+ships). Afterwards, check that `git status --short` shows only those files. Message format used in this repo:
 
 ```
 <Imperative summary, ≤ 60 chars>
@@ -66,5 +79,8 @@ PR description.
 (`https://github.com/ongdinh6/toeic-examination-practice/actions`); if you changed the database schema, remind them
 that a new Flyway migration runs on Render at deploy and that `scripts/sync-db-to-render.sh` refuses to sync until
 both sides are on the same version. New shell scripts need the exec bit (`git update-index --chmod=+x <file>`).
+
+After a deploy, check that the live site (https://toeic-examination-practice.onrender.com) serves the new bundle.
+The commands are in `toeic-dev-run` under "Production". A merged PR also deploys: say so in the PR hand-over.
 
 Finish by reporting the commit hash(es), what was verified, and anything left uncommitted.

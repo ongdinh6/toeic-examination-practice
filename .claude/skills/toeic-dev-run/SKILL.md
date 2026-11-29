@@ -42,11 +42,36 @@ applies to curl calls against localhost from some shells.
 ```bash
 curl -s -o /dev/null -w "frontend %{http_code}\n" localhost:5174/
 curl -s localhost:5174/api/auth/me      # {"authenticated":false,...} → backend reachable through the proxy
-curl -s localhost:5174/api/books        # public; lists books
+curl -s -o /dev/null -w "books %{http_code}\n" localhost:5174/api/books   # 401 without login = backend fine
 ```
 
-Library endpoints answer 401 without the admin session — that is expected, not an outage. A 503 on
+Every `/api/**` call except `/api/auth/*` needs a login (deny-by-default `ApiAccess`): 401 without a session and
+403 for a learner on an admin call are expected, not an outage. Accounts: the admin (`app.admin.*`), the shared
+learner (`app.learner.*`, default `hocvien`), and learners who registered (table `app_user`). Sessions live in
+memory, so **a backend restart logs everyone out**. Log in to the API with curl, never printing the password. A 503 on
 `/api/auth/login` means `app.admin.password` is not configured.
+
+curl writes the session cookie to its jar as `#HttpOnly_localhost …`. Python's `MozillaCookieJar` skips that line,
+so a script that reuses the jar must parse it by hand, or log in itself like `check_import.py` does. Write such
+helper scripts to the scratchpad and run them as `python -X utf8 -I script.py < /dev/null`. A heredoc piped into
+`python -` breaks on Java text blocks (`"""`) and can hang.
+
+## Production (Render)
+
+The live app is **https://toeic-examination-practice.onrender.com**. `toeic-practice.onrender.com` is someone else's
+app. If the deployed site shows an old UI (for example a login form without the "Đăng ký" tab), compare the bundle
+name with a local `npm run build`:
+
+```bash
+curl -s https://toeic-examination-practice.onrender.com/ | grep -o 'assets/index-[^"]*'
+curl -sI https://toeic-examination-practice.onrender.com/learners | grep -i 'cache-control\|last-modified'
+```
+
+The app page must answer `Cache-Control: no-cache` with no `Last-Modified`; `web/SpaCacheFilter` sets the header.
+If the server already serves the new bundle, the old UI is that browser's cached copy, and Ctrl+F5 fixes it.
+
+To reproduce the Docker image locally, copy `frontend/dist` into `backend/src/main/resources/static/`, build the jar,
+and run it on another port. Delete that `static/` copy afterwards.
 
 ## Common failures
 

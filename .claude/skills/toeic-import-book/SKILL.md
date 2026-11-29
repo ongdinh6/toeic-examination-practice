@@ -42,7 +42,12 @@ PDF, or one image per test). Find these yourself rather than asking — the user
 - **Answer key**: send only the page(s) holding the answer grid of each test (the LLM is told to read TEST n only, but
   a small range is cheaper and less error-prone). Separate images per test go in the per-test `keyFileId`.
 
-Write the ranges down (e.g. in a script like `scripts/import-hackers3.sh`) so the import is reproducible.
+Write the ranges down in a script so the import is reproducible:
+
+- `scripts/import-hackers3.sh`: Hackers 3, 29-page stride, one key PDF.
+- `scripts/import-hackers2.sh`: Hackers 2, Test n = pages `2+30(n−1)`..`29+30(n−1)`, one key image per test
+  `KEY RC HACKER 2/TEST n.png`. It logs in from env or the local properties. The user keeps it out of unrelated
+  branches; commit it only with Hackers 2 work.
 
 ## 3. Run the import
 
@@ -59,6 +64,8 @@ until-loop rather than sleeping. A test takes ~4–6 minutes on Gemini.
 backend switches models when one is exhausted. When every model is out, remaining jobs fail with a quota message and
 keep their finished parts as a checkpoint. Tell the user, and after the reset (~14–15h Vietnam time) retry everything
 with `POST /api/imports/jobs/retry-failed` (button "Chạy lại tất cả đề lỗi"). Don't burn quota on test calls.
+In practice the free tier finished about 3 tests a day for Hackers 2, so plan multi-day imports and say which tests
+are still pending.
 
 ## 4. Verify — always
 
@@ -75,8 +82,25 @@ Then spot-check content the script can't judge: open one Part 6 passage (blanks 
 one Part 7 double/triple passage with a table or form (`GET /api/tests/{id}`), compared with the page image. OCR damage
 that was already in the PDF's text layer (e.g. "mostlys") is copied as-is and needs a manual fix in the review page.
 
+**Image keys** (no text layer, e.g. Hackers 2) can't be compared by the script. Read the grid yourself into a file
+(one line per test: `n` followed by 100 letters in groups of 5) and diff it with the stored answers. When they
+disagree, decide from the question itself: work out the correct answer from the stem and options. Don't assume your
+reading is right. For Hackers 2 Tests 1–2, all 7 mismatches were misreadings of the image and the LLM was right.
+
 ## 5. Report and hand over
 
 Summarise per test (OK / what is wrong), quota left, and what the user should do next. Leave tests as **DRAFT** —
 publishing is the user's decision after review in "Duyệt / sửa", unless they explicitly asked you to publish.
 Never commit the books or anything from `storage/`; they are copyrighted and git-ignored.
+
+**Getting the tests to Render.** Imports run locally only, because Render's disk is ephemeral and it has 512 MB RAM.
+Once the user has published the tests, copy the data with:
+
+```bash
+RENDER_SCHEMA=toeic RENDER_DATABASE_URL='<external URL>' scripts/sync-db-to-render.sh
+```
+
+Pass `RENDER_SCHEMA=toeic`: Render's database is shared with the Portfolio app, and the script defaults to `public`.
+The sync replaces **all** app data on Render, including `app_user`, so learners who registered on Render and their
+exams are lost. Say so and get the user's OK before running it. It refuses to run until local and Render are on the
+same Flyway version, so deploy a schema change first.
