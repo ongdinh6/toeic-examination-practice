@@ -111,7 +111,7 @@ Script mẫu cho bộ Hackers 3 (đã khai báo sẵn khoảng trang của 10 đ
 flowchart LR
     Dev["git push"] --> GH["GitHub Actions<br/>test · lint · build · Docker"]
     GH -- "checks xanh trên main" --> R["Render<br/>build Dockerfile, deploy"]
-    Local["Máy local<br/>import + duyệt đề"] -- "scripts/sync-db-to-render.sh" --> DB[("Render Postgres")]
+    Local["Máy local<br/>import + duyệt đề"] -- "scripts/sync-db-to-render.sh" --> DB[("Render Postgres<br/>(chung với Portfolio, schema toeic)")]
     R --- DB
 ```
 
@@ -122,24 +122,35 @@ flowchart LR
 
 ### Thiết lập lần đầu
 
+Ứng dụng **không có database riêng** trên Render: gói Free chỉ cho một Postgres, nên nó dùng chung database của
+ứng dụng Portfolio và đặt toàn bộ bảng (kể cả lịch sử Flyway) trong schema **`toeic`** (`DB_SCHEMA=toeic`). Schema
+`public` trong database đó thuộc về Portfolio, đừng đụng vào.
+
 1. Đăng nhập [Render](https://dashboard.render.com) bằng GitHub → **New → Blueprint** → chọn repo này. Render đọc
-   `render.yaml` và tạo database `toeic-db` cùng web service `toeic-practice` (vùng Singapore, gói Free).
-2. Khi được hỏi, nhập `GEMINI_API_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `LEARNER_USERNAME`, `LEARNER_PASSWORD`
-   (sau này sửa ở tab *Environment*).
-   Nếu bạn tạo web service thủ công thay vì qua Blueprint, chỉ cần thêm biến `DATABASE_URL` = *Internal Database URL*
-   của database; tên đăng nhập và mật khẩu được lấy từ chuỗi đó. Đặt thêm `APP_AUTH_SECURE_COOKIE=true`.
-3. Chờ lần deploy đầu tiên xong (Flyway tạo bảng), rồi đưa ngân hàng câu hỏi từ máy local lên:
+   `render.yaml` và tạo web service `toeic-practice` (vùng Singapore, gói Free).
+2. Khi được hỏi, nhập:
+   - `DATABASE_URL` = *Internal Database URL* của Postgres dùng chung (tên đăng nhập và mật khẩu lấy từ chuỗi đó);
+   - `GEMINI_API_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `LEARNER_USERNAME`, `LEARNER_PASSWORD`.
+
+   Sau này sửa ở tab *Environment*. `DB_SCHEMA=toeic` và `APP_AUTH_SECURE_COOKIE=true` đã có sẵn trong
+   `render.yaml`; nếu tạo web service thủ công thì tự thêm hai biến này.
+3. Chờ lần deploy đầu tiên xong (Flyway tạo bảng trong schema `toeic`), rồi đưa ngân hàng câu hỏi từ máy local lên:
    ```bash
-   RENDER_DATABASE_URL='<External Database URL của toeic-db>' scripts/sync-db-to-render.sh
+   export PGPASSWORD='<mật khẩu postgres local>'
+   RENDER_DATABASE_URL='<External Database URL>?sslmode=require' scripts/sync-db-to-render.sh
    ```
-   Script **thay toàn bộ** dữ liệu trên Render bằng dữ liệu local trong một transaction, sau khi hỏi xác nhận.
+   Dùng *External* URL (host dạng `dpg-xxxx-a.singapore-postgres.render.com`); Internal URL chỉ chạy được bên trong
+   Render và script sẽ báo lỗi. Script chỉ đụng tới schema `toeic` và **thay toàn bộ** dữ liệu ở đó bằng dữ liệu local
+   trong một transaction, sau khi hỏi xác nhận. Vì vậy đề thi và báo lỗi người học tạo trên Render sẽ mất khi đồng
+   bộ lại.
 
 ### Giới hạn của gói Free
 
 - Service ngủ sau 15 phút không có truy cập; lần mở đầu tiên mất khoảng 1 phút. Khi ngủ, phiên đăng nhập bị xóa.
 - Ổ đĩa là tạm thời: file PDF upload mất sau mỗi lần deploy, nên *Xem trang gốc* chỉ dùng được ở bản local. Vì vậy hãy
   **import và duyệt đề ở máy local**, rồi chạy script đồng bộ.
-- RAM 512 MB không đủ để mở các file sách lớn; database Free hết hạn sau 30 ngày (Render gửi email nhắc trước).
+- RAM 512 MB không đủ để mở các file sách lớn; database Free hết hạn sau 30 ngày (Render gửi email nhắc trước) và
+  khi đó cả Portfolio lẫn TOEIC đều mất dữ liệu. Dữ liệu TOEIC luôn tạo lại được bằng script đồng bộ.
 - Có link thôi chưa đủ: phải đăng nhập (tài khoản luyện đề dùng chung hoặc quản trị) mới thấy đề. Nội dung sách có
   bản quyền, nên chỉ đưa tài khoản luyện đề cho người cùng học và đổi `LEARNER_PASSWORD` khi cần thu hồi.
 

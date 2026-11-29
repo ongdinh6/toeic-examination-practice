@@ -198,8 +198,9 @@ flowchart TB
     DK -- "check xanh trên main" --> Render
     subgraph Render["Render (render.yaml, vùng Singapore)"]
         Web["Web service (Docker, Free)<br/>Spring Boot + bản build React"]
-        PG[("Postgres Free<br/>toeic_practice")]
+        PG[("Postgres Free dùng chung<br/>schema toeic")]
         Web --> PG
+        Portfolio["Portfolio app<br/>(schema public)"] --> PG
     end
     Sync["scripts/sync-db-to-render.sh<br/>(dữ liệu local → Render)"] --> PG
 ```
@@ -210,14 +211,18 @@ flowchart TB
 - **Định tuyến phía client**: `SpaController` trả `index.html` cho `/library/**` và `/exams/**` để tải lại trang
   hoặc mở link trực tiếp vẫn chạy. Ở môi trường dev, Vite đảm nhận việc này.
 - **Kết nối database**: Render cung cấp `DATABASE_URL` dạng `postgresql://user:pass@host/db`; `docker/entrypoint.sh`
-  đổi nó thành JDBC URL không kèm mật khẩu, còn tài khoản lấy từ `DB_USERNAME` / `DB_PASSWORD`.
+  đổi nó thành JDBC URL không kèm mật khẩu, còn tài khoản lấy từ `DB_USERNAME` / `DB_PASSWORD` hoặc chính chuỗi đó.
+- **Database dùng chung**: gói Free chỉ cho một Postgres, nên ứng dụng dùng chung database của Portfolio
+  (`DATABASE_URL` nhập tay, không khai báo database trong `render.yaml`) và đặt mọi bảng, kể cả
+  `flyway_schema_history`, trong schema `toeic` (`DB_SCHEMA=toeic`). Hai ứng dụng có lịch sử migration riêng và không
+  thấy bảng của nhau.
 - **Deploy có kiểm soát**: `autoDeployTrigger: checksPass` khiến Render chỉ deploy commit trên `main` khi mọi check
   CI đã xanh.
 - **Bảo mật khi chạy HTTPS**: `APP_AUTH_SECURE_COOKIE=true` thêm cờ `Secure` cho cookie phiên.
 - **Gói Free**: RAM 512 MB (JVM giới hạn ở 70% và tự khởi động lại khi hết bộ nhớ), ổ đĩa tạm thời, service ngủ khi
   không có truy cập. Vì vậy việc import diễn ra ở máy local và dữ liệu được đẩy lên bằng
   `scripts/sync-db-to-render.sh` (dump dữ liệu, rồi `TRUNCATE` và nạp lại trong một transaction, có kiểm tra phiên
-  bản schema hai bên trùng nhau). Ảnh trang gốc trả 404 có thông báo khi file PDF không còn trên máy chủ.
+  bản schema hai bên trùng nhau; chỉ đụng tới schema `toeic`, mặc định `RENDER_SCHEMA=toeic`). Ảnh trang gốc trả 404 có thông báo khi file PDF không còn trên máy chủ.
 
 ## Giới hạn hiện tại
 

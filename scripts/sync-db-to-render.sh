@@ -7,21 +7,29 @@
 #
 # Usage:
 #   RENDER_DATABASE_URL='postgresql://...' scripts/sync-db-to-render.sh
-#     RENDER_DATABASE_URL  "External Database URL" from the Render Dashboard (toeic-db > Connect)
+#     RENDER_DATABASE_URL  "External Database URL" of the shared Postgres on Render (Dashboard > database >
+#                          Connect > External); its host ends in .<region>-postgres.render.com
 #     LOCAL_DB_URL         optional, default postgresql://postgres@localhost:5433/portfolio
 #                          (the password is asked for, or taken from PGPASSWORD)
 #     LOCAL_SCHEMA         optional, schema of the app tables locally (default toeic, see app.db.schema)
-#     RENDER_SCHEMA        optional, schema on Render (default public)
+#     RENDER_SCHEMA        optional, schema of the app tables on Render (default toeic, DB_SCHEMA in render.yaml).
+#                          Only this schema is touched; "public" there belongs to the Portfolio app.
 #     PG_BIN               optional folder with pg_dump/psql matching the local server version
 #     SYNC_YES=1           skip the confirmation prompt
 #
 # The Render app must have started at least once so Flyway has created the schema there.
 set -euo pipefail
 
-: "${RENDER_DATABASE_URL:?Set RENDER_DATABASE_URL to the External Database URL of toeic-db on Render}"
+: "${RENDER_DATABASE_URL:?Set RENDER_DATABASE_URL to the External Database URL of the Postgres on Render}"
+# The Internal URL (host like dpg-xxxx-a, no domain) only resolves inside Render.
+render_host=${RENDER_DATABASE_URL#*://}; render_host=${render_host#*@}; render_host=${render_host%%[:/]*}
+case "$render_host" in
+  *.*) ;;
+  *) echo "RENDER_DATABASE_URL has host '$render_host': that is the Internal URL. Use the External one"        "(host $render_host.<region>-postgres.render.com)." >&2; exit 1 ;;
+esac
 LOCAL_DB_URL=${LOCAL_DB_URL:-postgresql://postgres@localhost:5433/portfolio}
 LOCAL_SCHEMA=${LOCAL_SCHEMA:-toeic}
-RENDER_SCHEMA=${RENDER_SCHEMA:-public}
+RENDER_SCHEMA=${RENDER_SCHEMA:-toeic}
 if [ -z "${PG_BIN:-}" ] && [ -d "/c/Program Files/PostgreSQL/19/bin" ]; then
   PG_BIN="/c/Program Files/PostgreSQL/19/bin"
 fi
