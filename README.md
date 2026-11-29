@@ -16,8 +16,15 @@ từng trang và chuyển thành ngân hàng câu hỏi. Sau khi bạn duyệt, 
 - **Giải thích bằng tiếng Việt** do AI tạo cho từng câu: dịch nghĩa, lý do đáp án đúng/sai, từ vựng.
 - **Báo lỗi câu hỏi** ngay khi luyện (⚑), kèm lý do và bản sửa đề xuất; lỗi được đánh dấu và đếm theo từng Part trong
   màn hình sửa đề.
-- **Phải đăng nhập mới luyện đề được**: một tài khoản luyện đề dùng chung cho người học (nội dung sách có bản quyền,
-  nên không mở công khai); chỉ tài khoản quản trị được import, sửa và publish.
+- **Phải đăng nhập mới luyện đề được** (nội dung sách có bản quyền, nên không mở công khai). Học viên **tự đăng ký**
+  bằng tên đăng nhập và mật khẩu; ứng dụng gợi ý tên khác khi tên bị trùng. Mỗi tài khoản có **nhật ký học tập
+  riêng**: lịch sử làm bài, và đề mới ưu tiên câu mà chính học viên đó chưa gặp. Vẫn còn tài khoản luyện đề dùng chung
+  trong cấu hình nếu muốn.
+- **Quản lý học viên** (quản trị viên): danh sách học viên, hồ sơ từng người với nhật ký học tập (độ chính xác theo
+  Part, từng bài đã làm), khóa / mở khóa, cấp hoặc bỏ quyền quản trị, đặt lại mật khẩu. Chỉ tài khoản quản trị được
+  import, sửa và publish đề.
+- **Hồ sơ của tôi**: mỗi tài khoản có một biểu tượng con vật (hiện ở góc trên sau khi đăng nhập), tự chọn biểu tượng
+  khác, đổi mật khẩu và xem nhật ký học tập của mình. Mọi trang có breadcrumb.
 - Giao diện **responsive** (điện thoại, máy tính bảng, máy tính) và hỗ trợ dark mode.
 
 ## Công nghệ
@@ -101,7 +108,10 @@ Mở **http://localhost:5174**. Frontend chuyển tiếp mọi request `/api` sa
 2. Theo dõi tiến độ trong bảng. Mỗi đề mất khoảng 4–6 phút. Gói Gemini miễn phí có giới hạn số lượt mỗi ngày; khi hết,
    các đề còn lại báo lỗi và giữ phần đã xong, ngày hôm sau bấm *Chạy lại tất cả đề lỗi*.
 3. **Duyệt / sửa** từng đề, đối chiếu với ảnh trang gốc, rồi **Publish**.
-4. **Luyện đề**: chọn Full Reading hoặc một Part, chọn bộ sách, bắt đầu làm bài.
+4. **Luyện đề**: học viên bấm *Đăng ký* ở màn hình đăng nhập để tạo tài khoản, rồi chọn Full Reading hoặc một Part,
+   chọn bộ sách, bắt đầu làm bài.
+5. **Học viên** (menu của quản trị viên): xem nhật ký học tập của từng người, khóa tài khoản khi cần (học viên bị
+   đăng xuất ngay và không đăng nhập lại được cho tới khi mở khóa).
 
 Script mẫu cho bộ Hackers 3 (đã khai báo sẵn khoảng trang của 10 đề): `scripts/import-hackers3.sh`.
 
@@ -140,8 +150,10 @@ flowchart LR
 - Ổ đĩa là tạm thời: file PDF upload mất sau mỗi lần deploy, nên *Xem trang gốc* chỉ dùng được ở bản local. Vì vậy hãy
   **import và duyệt đề ở máy local**, rồi chạy script đồng bộ.
 - RAM 512 MB không đủ để mở các file sách lớn; database Free hết hạn sau 30 ngày (Render gửi email nhắc trước).
-- Có link thôi chưa đủ: phải đăng nhập (tài khoản luyện đề dùng chung hoặc quản trị) mới thấy đề. Nội dung sách có
-  bản quyền, nên chỉ đưa tài khoản luyện đề cho người cùng học và đổi `LEARNER_PASSWORD` khi cần thu hồi.
+- Có link thôi chưa đủ: phải đăng nhập mới thấy đề. Nhưng ai có link cũng **tự đăng ký** được (tối đa 20 tài khoản
+  mới mỗi giờ), nên chỉ chia sẻ link cho người cùng học và khóa tài khoản lạ trong trang *Học viên*.
+- Script đồng bộ thay **toàn bộ** dữ liệu trên Render, kể cả tài khoản học viên và lịch sử làm bài của họ. Khi đã có
+  học viên dùng bản trên Render, xem số `learners` script in ra trước khi xác nhận.
 
 ## Phát triển
 
@@ -158,7 +170,7 @@ Thay đổi schema: thêm migration mới `backend/src/main/resources/db/migrati
 ```
 backend/               Spring Boot API
   src/main/java/com/toeicpractice/
-    auth/              đăng nhập (quản trị, luyện đề), phân quyền API
+    auth/              đăng nhập, đăng ký học viên, băm mật khẩu, phân quyền API
     domain/ repo/      entity JPA và repository
     importing/         import đề, thư viện, duyệt/sửa, báo lỗi
     exam/              sinh đề, làm bài, chấm điểm, giải thích

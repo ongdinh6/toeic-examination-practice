@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -14,6 +15,8 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.toeicpractice.auth.AuthService.Session;
+import com.toeicpractice.auth.Role;
 import com.toeicpractice.domain.Book;
 import com.toeicpractice.domain.Exam;
 import com.toeicpractice.domain.ExamQuestion;
@@ -78,8 +81,13 @@ public class ExamService {
         }
     }
 
+    /** {@code mine}: false when the admin looks at a learner's exam (read-only). */
     public record ExamView(ExamSummary summary, Integer timeLimitSeconds, List<PartScore> partScores,
-            List<ExamGroup> groups) {
+            List<ExamGroup> groups, boolean mine) {
+    }
+
+    /** A learner's study journal: accuracy per part over submitted exams, and every exam. */
+    public record Journal(List<PartScore> partScores, List<ExamSummary> exams) {
     }
 
     public record PartScore(int part, int correct, int total) {
@@ -98,7 +106,7 @@ public class ExamService {
     // ---- Create ----
 
     @Transactional
-    public ExamSummary create(CreateExamRequest req) {
+    public ExamSummary create(CreateExamRequest req, Session viewer) {
         if (req.mode() == null) {
             throw new ApiException(400, "Chưa chọn chế độ");
         }
@@ -110,7 +118,10 @@ public class ExamService {
         }
         List<QuestionGroup> gs = groups.findByTestIdIn(published.stream().map(t -> t.id).toList());
         List<Question> qs = questions.findByGroupIdInOrderByNumber(gs.stream().map(g -> g.id).toList());
-        Set<Long> usedQuestionIds = new HashSet<>(examQuestions.findAllUsedQuestionIds());
+        // "Not done yet" is per learner: questions this account has already met are used last.
+        Set<Long> usedQuestionIds = new HashSet<>(viewer.userId() == null
+                ? examQuestions.findUsedQuestionIdsOfConfigAccounts()
+                : examQuestions.findUsedQuestionIdsByUser(viewer.userId()));
         Map<Long, List<Question>> qsByGroup = qs.stream().collect(Collectors.groupingBy(q -> q.groupId));
 
         List<ExamGenerator.Candidate> pool = gs.stream()
@@ -121,6 +132,7 @@ public class ExamService {
                 .toList();
 
         Exam exam = new Exam();
+        exam.userId = viewer.userId();
         exam.mode = req.mode();
         exam.status = Exam.Status.IN_PROGRESS;
         List<ExamGenerator.Candidate> chosen;
@@ -171,13 +183,39 @@ public class ExamService {
     // ---- Read ----
 
     @Transactional(readOnly = true)
-    public List<ExamSummary> list() {
-        return exams.findAllByOrderByIdDesc().stream().map(ExamSummary::of).toList();
+    public List<ExamSummary> list(Session viewer) {
+        List<Exam> own = viewer.userId() == null
+                ? exams.findByUserIdIsNullOrderByIdDesc()
+                : exams.findByUserIdOrderByIdDesc(viewer.userId());
+        return own.stream().map(ExamSummary::of).toList();
+    }
+
+    /** For the admin: what a registered learner has practised. */
+    @Transactional(readOnly = true)
+    public Journal journal(Long userId) {
+        List<PartScore> parts = examQuestions.scoresPerPart(userId, Exam.Status.SUBMITTED).stream()
+                .map(r -> new PartScore(((Number) r[0]).intValue(), ((Number) r[2]).intValue(),
+                        ((Number) r[1]).intValue()))
+                .toList();
+        return new Journal(parts, exams.findByUserIdOrderByIdDesc(userId).stream().map(ExamSummary::of).toList());
+    }
+
+    /** An exam the viewer may change: their own. Someone else's is reported as missing, not as forbidden. */
+    private Exam own(Long examId, Session viewer) {
+        Exam exam = exams.findById(examId).orElseThrow(() -> ApiException.notFound("bài thi"));
+        if (!Objects.equals(exam.userId, viewer.userId())) {
+            throw ApiException.notFound("bài thi");
+        }
+        return exam;
     }
 
     @Transactional(readOnly = true)
-    public ExamView view(Long examId) {
+    public ExamView view(Long examId, Session viewer) {
         Exam exam = exams.findById(examId).orElseThrow(() -> ApiException.notFound("bài thi"));
+        boolean mine = Objects.equals(exam.userId, viewer.userId());
+        if (!mine && viewer.role() != Role.ADMIN) {
+            throw ApiException.notFound("bài thi");
+        }
         boolean reveal = exam.status == Exam.Status.SUBMITTED;
         List<ExamQuestion> items = examQuestions.findByExamIdOrderByPosition(examId);
         Map<Long, Question> qById = questions.findAllById(items.stream().map(i -> i.questionId).toList())
@@ -233,7 +271,7 @@ public class ExamService {
         List<PartScore> partScores = reveal
                 ? scoreByPart.entrySet().stream().map(e -> new PartScore(e.getKey(), e.getValue()[0], e.getValue()[1])).toList()
                 : List.of();
-        return new ExamView(ExamSummary.of(exam), exam.timeLimitSeconds, partScores, groupViews);
+        return new ExamView(ExamSummary.of(exam), exam.timeLimitSeconds, partScores, groupViews, mine);
     }
 
     /** "Questions 135-138 refer to ..." -> the numbers the questions have in this exam. */
@@ -250,8 +288,8 @@ public class ExamService {
     // ---- Answer & submit ----
 
     @Transactional
-    public void answer(Long examId, Long questionId, String choice) {
-        Exam exam = exams.findById(examId).orElseThrow(() -> ApiException.notFound("bài thi"));
+    public void answer(Long examId, Long questionId, String choice, Session viewer) {
+        Exam exam = own(examId, viewer);
         if (exam.status != Exam.Status.IN_PROGRESS) {
             throw new ApiException(409, "Bài thi đã nộp");
         }
@@ -261,8 +299,8 @@ public class ExamService {
     }
 
     @Transactional
-    public ExamView submit(Long examId) {
-        Exam exam = exams.findById(examId).orElseThrow(() -> ApiException.notFound("bài thi"));
+    public ExamView submit(Long examId, Session viewer) {
+        Exam exam = own(examId, viewer);
         if (exam.status == Exam.Status.IN_PROGRESS) {
             List<ExamQuestion> items = examQuestions.findByExamIdOrderByPosition(examId);
             Map<Long, Question> qById = questions.findAllById(items.stream().map(i -> i.questionId).toList())
@@ -273,12 +311,12 @@ public class ExamService {
             exam.submittedAt = Instant.now();
             exams.flush();
         }
-        return view(examId);
+        return view(examId, viewer);
     }
 
     @Transactional
-    public void delete(Long examId) {
-        exams.deleteById(examId);
+    public void delete(Long examId, Session viewer) {
+        exams.delete(own(examId, viewer));
     }
 
     // ---- Explanations ----

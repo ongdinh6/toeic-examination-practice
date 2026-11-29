@@ -7,6 +7,8 @@ import { AuthProvider } from './auth.tsx'
 import RequireLogin from './components/RequireLogin.tsx'
 import ExamPage from './pages/ExamPage.tsx'
 import Home from './pages/Home.tsx'
+import Learners from './pages/Learners.tsx'
+import Profile from './pages/Profile.tsx'
 import Library from './pages/Library.tsx'
 import ReviewTest from './pages/ReviewTest.tsx'
 
@@ -37,6 +39,22 @@ createRoot(document.getElementById('root')!).render(
               element={
                 <RequireLogin admin>
                   <Library />
+                </RequireLogin>
+              }
+            />
+            <Route
+              path="profile"
+              element={
+                <RequireLogin>
+                  <Profile />
+                </RequireLogin>
+              }
+            />
+            <Route
+              path="learners/:id?"
+              element={
+                <RequireLogin admin>
+                  <Learners />
                 </RequireLogin>
               }
             />

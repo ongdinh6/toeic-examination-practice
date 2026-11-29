@@ -4,6 +4,7 @@ import { api, LETTERS, type ExamGroup, type ExamItem, type ExamView, type Letter
 import { cn } from '../cn'
 import Passage, { MarkdownText } from '../components/Passage'
 import ReportDialog from '../components/ReportDialog'
+import { useCrumb } from '../crumbs'
 
 function formatClock(totalSeconds: number) {
   const sign = totalSeconds < 0 ? '-' : ''
@@ -30,6 +31,7 @@ export default function ExamPage() {
   const [submitting, setSubmitting] = useState(false)
   const [gridOpen, setGridOpen] = useState(false)
   const remaining = useRemainingSeconds(exam)
+  useCrumb(exam?.summary.title)
 
   useEffect(() => {
     api.exam(id).then(setExam).catch((e) => setError(e.message))
@@ -44,6 +46,7 @@ export default function ExamPage() {
   const submitted = exam.summary.status === 'SUBMITTED'
 
   const choose = (q: ExamItem, choice: Letter) => {
+    if (!exam.mine) return // the admin looking at a learner's exam
     const next = q.choice === choice ? null : choice
     // Update locally right away; the server call just persists it.
     setExam({
@@ -111,7 +114,11 @@ export default function ExamPage() {
     </div>
   )
 
-  const action = submitted ? (
+  const action = !exam.mine ? (
+    <button type="button" className="btn w-full" onClick={() => history.back()}>
+      ← Quay lại
+    </button>
+  ) : submitted ? (
     <Link to="/" className="btn w-full">
       Về trang chủ
     </Link>
@@ -125,6 +132,11 @@ export default function ExamPage() {
     <div className="grid grid-cols-1 gap-6 pb-24 lg:grid-cols-[minmax(0,1fr)_260px] lg:pb-0">
       <div className="min-w-0 space-y-5">
         <h1 className="text-xl sm:text-2xl">{exam.summary.title}</h1>
+        {!exam.mine && (
+          <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+            Bạn đang xem bài làm của học viên (chỉ xem, không sửa được).
+          </p>
+        )}
         {error && <p className="error-text">{error}</p>}
         {submitted && <ScoreCard exam={exam} />}
         {exam.groups.map((g, i) => (

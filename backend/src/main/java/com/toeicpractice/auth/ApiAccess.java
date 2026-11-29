@@ -15,12 +15,14 @@ public final class ApiAccess {
     private static final Pattern PRACTICE_GET = Pattern.compile(
             "/api/books"                       // home page lists books with published tests
                     + "|/api/exams(/\\d+)?"            // practice
-                    + "|/api/files/\\d+/pages/\\d+"); // original page images shown when reviewing an exam
+                    + "|/api/files/\\d+/pages/\\d+"   // original page images shown when reviewing an exam
+                    + "|/api/profile");                // own profile and study journal
 
     private static final Pattern PRACTICE_WRITE = Pattern.compile(
             "/api/exams(/\\d+(/answers|/submit)?)?"     // create, answer, submit, delete exams
                     + "|/api/questions/\\d+/reports"    // learners report problems while practising
-                    + "|/api/questions/\\d+/explanation");
+                    + "|/api/questions/\\d+/explanation"
+                    + "|/api/profile/(avatar|password)"); // own icon and password
 
     /** The role the call needs, or {@code null} when anyone may make it. */
     public static Role required(String method, String path) {

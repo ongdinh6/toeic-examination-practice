@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import {
   api,
   EMPTY_QUESTION,
@@ -16,6 +16,7 @@ import { cn } from '../cn'
 import NewSectionForm from '../components/NewSectionForm'
 import Passage from '../components/Passage'
 import QuestionForm from '../components/QuestionForm'
+import { useCrumb } from '../crumbs'
 
 const fieldsOf = (q: QuestionView): QuestionFields => ({
   prompt: q.prompt ?? '',
@@ -32,6 +33,7 @@ const openReports = (q: QuestionView) => q.reports.filter((r) => r.status === 'O
 export default function ReviewTest() {
   const id = Number(useParams().id)
   const [test, setTest] = useState<TestDetail | null>(null)
+  useCrumb(test && `${test.bookName} – Test ${test.number}`)
   const [part, setPart] = useState(5)
   const [onlyReported, setOnlyReported] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -70,9 +72,6 @@ export default function ReviewTest() {
   return (
     <div className="space-y-5">
       <section className="card space-y-4">
-        <Link to="/library" className="btn-link">
-          ← Thư viện
-        </Link>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-xl sm:text-2xl">
             {test.bookName} – Test {test.number}

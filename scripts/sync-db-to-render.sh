@@ -3,7 +3,8 @@
 #
 # Why: on Render's free plan the disk is ephemeral and RAM is 512 MB, so importing books there is impractical.
 # Import and review books locally, then run this script. It REPLACES all app data on Render (books, tests,
-# questions, reports and exam history) with the local data, inside a single transaction.
+# questions, reports, exam history and registered learner accounts) with the local data, inside a single
+# transaction. Learners who registered on Render lose their account and history, so check the counts it shows.
 #
 # Usage:
 #   RENDER_DATABASE_URL='postgresql://...' scripts/sync-db-to-render.sh
@@ -29,7 +30,7 @@ PSQL=${PG_BIN:+$PG_BIN/}psql
 PG_DUMP=${PG_BIN:+$PG_BIN/}pg_dump
 
 # Children before parents does not matter for TRUNCATE ... CASCADE, but the list must cover every app table.
-TABLES=(book source_file test_set question_group question import_job exam exam_question question_report)
+TABLES=(book source_file test_set question_group question import_job app_user exam exam_question question_report)
 
 # $1 = connection URL, $2 = schema
 schema_version() {
@@ -46,7 +47,7 @@ if [ "$local_version" != "$render_version" ]; then
 fi
 
 counts() {
-  "$PSQL" "$1" -tAc "select 'tests ' || (select count(*) from $2.test_set) || ', questions ' || (select count(*) from $2.question) || ', exams ' || (select count(*) from $2.exam)"
+  "$PSQL" "$1" -tAc "select 'tests ' || (select count(*) from $2.test_set) || ', questions ' || (select count(*) from $2.question) || ', exams ' || (select count(*) from $2.exam) || ', learners ' || (select count(*) from $2.app_user)"
 }
 echo "  local data:  $(counts "$LOCAL_DB_URL" "$LOCAL_SCHEMA")"
 echo "  render data: $(counts "$RENDER_DATABASE_URL" "$RENDER_SCHEMA")"
