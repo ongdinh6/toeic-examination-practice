@@ -10,6 +10,9 @@ public class Exam {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     public Long id;
+    /** The registered learner who took it; {@code null} for the accounts in the config. */
+    @Column(name = "user_id")
+    public Long userId;
     public String title;
     @Enumerated(EnumType.STRING)
     public Mode mode;

@@ -155,11 +155,73 @@ export interface ExamGroup {
   rawPassage: string | null
 }
 
+export interface PartScore {
+  part: number
+  correct: number
+  total: number
+}
+
 export interface ExamView {
   summary: ExamSummary
   timeLimitSeconds: number | null
-  partScores: { part: number; correct: number; total: number }[]
+  partScores: PartScore[]
   groups: ExamGroup[]
+  /** false when the admin looks at a learner's exam: read-only */
+  mine: boolean
+}
+
+export interface UsernameCheck {
+  username: string
+  available: boolean
+  message: string | null
+  suggestions: string[]
+}
+
+export interface LearnerSummary {
+  id: number
+  username: string
+  role: Role
+  /** animal icon key (avatars.ts) */
+  avatar: string
+  locked: boolean
+  createdAt: string
+  lastLoginAt: string | null
+  examCount: number
+  submittedCount: number
+  averagePercent: number | null
+  lastExamAt: string | null
+}
+
+export interface Journal {
+  partScores: PartScore[]
+  exams: ExamSummary[]
+}
+
+export interface LearnerDetail {
+  learner: LearnerSummary
+  journal: Journal
+}
+
+/** The logged-in account's own profile. `account` and `journal` are null for the accounts in the config. */
+export interface Profile {
+  username: string
+  role: Role
+  avatar: string
+  registered: boolean
+  account: LearnerSummary | null
+  journal: Journal | null
+  avatars: string[]
+}
+
+/** An error answered by the backend; `data` is its JSON body (e.g. `suggestions` for a taken username). */
+export class ApiError extends Error {
+  status: number
+  data: Record<string, unknown> | null
+  constructor(message: string, status: number, data: Record<string, unknown> | null) {
+    super(message)
+    this.status = status
+    this.data = data
+  }
 }
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -173,17 +235,16 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   const res = await fetch(url, init)
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`
-    let authRequired = false
+    let data: Record<string, unknown> | null = null
     try {
-      const data = await res.json()
-      if (data?.message) message = data.message
-      authRequired = data?.authRequired === true
+      data = await res.json()
+      if (typeof data?.message === 'string') message = data.message
     } catch {
       // body was not JSON
     }
     // A call without a valid session (expired, backend restarted): let the login gate show the login form again.
-    if (res.status === 401 && authRequired) window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))
-    throw new Error(message)
+    if (res.status === 401 && data?.authRequired === true) window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))
+    throw new ApiError(message, res.status, data)
   }
   const text = await res.text()
   return (text ? JSON.parse(text) : undefined) as T
@@ -192,19 +253,46 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 /** Fired when the backend answers 401 because the session is missing or expired. */
 export const AUTH_REQUIRED_EVENT = 'auth-required'
 
-/** LEARNER = the shared practice account; ADMIN can also manage the library. */
+/** LEARNER = a registered learner or the shared practice account; ADMIN can also manage the library and learners. */
 export type Role = 'LEARNER' | 'ADMIN'
 
 export interface Me {
   authenticated: boolean
   username: string | null
   role: Role | null
+  /** animal icon key (avatars.ts) */
+  avatar: string | null
+  /** a self-registered account: can change its password and icon here (config accounts cannot) */
+  registered: boolean
 }
 
 export const auth = {
   me: () => request<Me>('GET', '/api/auth/me'),
   login: (username: string, password: string) => request<Me>('POST', '/api/auth/login', { username, password }),
   logout: () => request<Me>('POST', '/api/auth/logout'),
+  register: (username: string, password: string) =>
+    request<Me>('POST', '/api/auth/register', { username, password }),
+  checkUsername: (username: string) =>
+    request<UsernameCheck>('GET', `/api/auth/username-check?username=${encodeURIComponent(username)}`),
+}
+
+/** Admin only: registered learners and their study journal. */
+export const learners = {
+  list: () => request<LearnerSummary[]>('GET', '/api/admin/learners'),
+  get: (id: number) => request<LearnerDetail>('GET', `/api/admin/learners/${id}`),
+  setLocked: (id: number, locked: boolean) =>
+    request<LearnerSummary>('PUT', `/api/admin/learners/${id}/lock`, { locked }),
+  setRole: (id: number, role: Role) => request<LearnerSummary>('PUT', `/api/admin/learners/${id}/role`, { role }),
+  resetPassword: (id: number, newPassword: string) =>
+    request<void>('PUT', `/api/admin/learners/${id}/password`, { newPassword }),
+}
+
+/** The logged-in account itself. */
+export const profile = {
+  get: () => request<Profile>('GET', '/api/profile'),
+  setAvatar: (avatar: string) => request<Profile>('PUT', '/api/profile/avatar', { avatar }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<void>('PUT', '/api/profile/password', { currentPassword, newPassword }),
 }
 
 export const api = {

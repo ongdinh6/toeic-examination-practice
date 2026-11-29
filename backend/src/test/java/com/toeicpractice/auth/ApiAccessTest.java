@@ -16,6 +16,8 @@ class ApiAccessTest {
             "POST, /api/auth/login",
             "POST, /api/auth/logout",
             "GET, /api/auth/me",
+            "POST, /api/auth/register",
+            "GET, /api/auth/username-check",
             "GET, /",
             "GET, /exams/5",
             "GET, /assets/index.js",
@@ -36,6 +38,9 @@ class ApiAccessTest {
             "POST, /api/questions/12/reports",
             "POST, /api/questions/12/explanation",
             "GET, /api/files/1/pages/20",
+            "GET, /api/profile",
+            "PUT, /api/profile/avatar",
+            "PUT, /api/profile/password",
     })
     void practiceNeedsTheLearnerAccount(String method, String path) {
         assertEquals(Role.LEARNER, ApiAccess.required(method, path));
@@ -60,6 +65,12 @@ class ApiAccessTest {
             "POST, /api/groups/7/questions",
             "POST, /api/reports/3/resolve",
             "GET, /api/some-new-endpoint",
+            "GET, /api/admin/learners",
+            "GET, /api/admin/learners/4",
+            "PUT, /api/admin/learners/4/lock",
+            "PUT, /api/admin/learners/4/role",
+            "PUT, /api/admin/learners/4/password",
+            "PUT, /api/profile/role",
             "PATCH, /api/exams/5",
     })
     void libraryNeedsTheAdmin(String method, String path) {

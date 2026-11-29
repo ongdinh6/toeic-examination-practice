@@ -37,7 +37,8 @@ flowchart LR
 | Đọc PDF | Apache PDFBox | `backend/.../pdf/` |
 | AI | Google Gen AI SDK (Gemini), Anthropic Java SDK (Claude) | `backend/.../gemini/`, `backend/.../claude/` |
 
-Ứng dụng dành cho **một người dùng**: không có tài khoản học viên; chỉ thư viện đề cần đăng nhập quản trị.
+Một quản trị viên quản lý đề; **học viên tự đăng ký** và mỗi người có nhật ký học tập riêng (xem
+[Đăng nhập và phân quyền](#đăng-nhập-và-phân-quyền)).
 
 ## Mô hình dữ liệu
 
@@ -51,12 +52,15 @@ erDiagram
     EXAM ||--|{ EXAM_QUESTION : "gồm"
     QUESTION ||--o{ EXAM_QUESTION : "xuất hiện trong"
     QUESTION ||--o{ QUESTION_REPORT : "bị báo lỗi"
+    APP_USER |o--o{ EXAM : "làm"
 
     TEST_SET { int number  string status "EMPTY | DRAFT | PUBLISHED" }
     QUESTION_GROUP { int part  string group_type "SINGLE | PASSAGE | DOUBLE | TRIPLE"  text passage "Markdown" }
     QUESTION { int number  text prompt  text option_a_to_d  char answer  text explanation }
     EXAM_QUESTION { int display_number  char choice }
     QUESTION_REPORT { text reason  text suggested_fields  string status "OPEN | RESOLVED" }
+    APP_USER { string username "chữ thường, duy nhất"  string password_hash "PBKDF2, Base64"  bool locked }
+    EXAM { string mode  string status  int correct_count  bigint user_id "NULL = tài khoản trong cấu hình" }
 ```
 
 - **`QuestionGroup` là đơn vị để trộn đề.** Một câu Part 5 là một nhóm `SINGLE`; một đoạn văn Part 6/7 cùng các câu
@@ -139,7 +143,29 @@ Markdown, dùng cho giải thích). Bean được chọn bằng `app.llm.provide
 ## Đăng nhập và phân quyền
 
 - Hai tài khoản trong cấu hình: **quản trị** (`app.admin.*`, toàn quyền) và **luyện đề dùng chung**
-  (`app.learner.*`, mặc định tên `hocvien`). Đề lấy từ sách có bản quyền nên không có gì mở cho người chưa đăng nhập.
+  (`app.learner.*`, mặc định tên `hocvien`, có thể tắt bằng cách để trống mật khẩu). Đề lấy từ sách có bản quyền nên
+  không có gì mở cho người chưa đăng nhập.
+- **Học viên tự đăng ký** (`POST /api/auth/register`, bảng `app_user`, quyền `LEARNER`) rồi được đăng nhập luôn.
+  Tên đăng nhập 3–30 ký tự (chữ không dấu, số, `.`, `_`), lưu chữ thường, không trùng với nhau hay với hai tài khoản
+  trong cấu hình. Form kiểm tra tên trong lúc gõ (`GET /api/auth/username-check`); tên trùng trả 409 kèm 3 gợi ý còn
+  trống (`UsernamePolicy.suggestions`: thêm năm hoặc số, bỏ dấu tiếng Việt). Toàn site tối đa 20 lượt đăng ký mỗi giờ.
+- **Mật khẩu** (`PasswordHasher`) lưu dạng `pbkdf2_sha256$<số vòng>$<salt>$<hash>`, salt và hash mã hóa Base64.
+  Không lưu Base64 của chính mật khẩu: Base64 giải ngược được ngay, ai đọc được bản dump database sẽ biết mật khẩu của
+  mọi người. Salt ngẫu nhiên cho từng tài khoản; số vòng lưu kèm nên tăng về sau mà không làm hỏng tài khoản cũ.
+- **Nhật ký học tập riêng**: `exam.user_id` là chủ bài thi (`NULL` = tài khoản trong cấu hình, gồm cả các bài cũ).
+  `ExamService` chỉ cho chủ bài xem, trả lời, nộp, xóa; bài của người khác trả 404. Quản trị viên xem được mọi bài nhưng
+  chỉ đọc (`ExamView.mine = false`). Khi tạo đề, câu "chưa làm" được tính theo từng học viên.
+- **Quản lý học viên** (`/api/admin/learners`, chỉ quản trị viên): danh sách kèm số bài, điểm trung bình, lần đăng nhập
+  cuối; nhật ký từng người (độ chính xác theo Part trên các bài đã nộp, danh sách bài); khóa / mở khóa. Khóa tài khoản
+  xóa mọi phiên của học viên đó; đăng nhập đúng mật khẩu vào tài khoản bị khóa trả 403 (sai mật khẩu vẫn là 401, nên
+  người lạ không biết tài khoản bị khóa).
+- **Cấp quyền quản trị**: quản trị viên đặt `app_user.role` = `ADMIN` / `LEARNER` cho bất kỳ tài khoản đã đăng ký nào;
+  phiên đang mở của tài khoản đó đổi quyền ngay (`AuthService.applyRole`). Một quản trị viên đã đăng ký không tự khóa
+  hay tự bỏ quyền của mình được. Quản trị viên cũng đặt lại được mật khẩu cho học viên quên mật khẩu.
+- **Hồ sơ của tôi** (`/api/profile`): mỗi tài khoản đã đăng ký chọn biểu tượng con vật (`app_user.avatar`, danh sách
+  khóa trong `auth/Avatars` và `frontend/src/avatars.ts`), đổi mật khẩu (cần mật khẩu hiện tại; các thiết bị khác bị
+  đăng xuất) và xem nhật ký học tập của mình. Hai tài khoản trong cấu hình có biểu tượng cố định theo tên và đổi mật
+  khẩu bằng biến môi trường.
 - Đăng nhập thành công trả cookie `toeic_admin` (HttpOnly, SameSite=Lax, 7 ngày). Phiên được giữ trong bộ nhớ, nên
   khởi động lại backend sẽ đăng xuất. Sai mật khẩu 5 lần liên tiếp thì tạm khóa 1 phút.
 - `AuthInterceptor` **chặn mặc định** mọi `/api/**`. `ApiAccess.required` trả về quyền cần có: không cần gì cho
@@ -156,6 +182,13 @@ Markdown, dùng cho giải thích). Bean được chọn bằng `app.llm.provide
 | Làm bài / kết quả | `/exams/:id` | Đồng hồ, lưới câu, nộp bài, giải thích AI, báo lỗi |
 | Thư viện đề | `/library` | Cần đăng nhập. Danh sách đề, tiến độ import, form import |
 | Duyệt / sửa đề | `/library/tests/:id` | Cần đăng nhập. Ảnh trang gốc cạnh dữ liệu, sửa, thêm section, xử lý báo lỗi |
+| Học viên | `/learners`, `/learners/:id` | Quản trị viên. Danh sách, hồ sơ học viên: nhật ký học tập, khóa, cấp quyền quản trị, đặt lại mật khẩu |
+| Hồ sơ của tôi | `/profile` | Biểu tượng, đổi mật khẩu, nhật ký học tập của chính mình |
+
+Màn hình đăng nhập (`components/RequireLogin.tsx`) có hai tab *Đăng nhập* / *Đăng ký*; trang quản trị chỉ có tab đăng
+nhập. Sau khi đăng nhập, góc phải thanh trên cùng hiện biểu tượng con vật của tài khoản; bấm vào để mở *Hồ sơ của tôi*
+hoặc đăng xuất. Mọi trang trừ trang chủ có **breadcrumb** (`components/Breadcrumbs.tsx`, tính từ URL; trang chi tiết
+đặt tên mục cuối bằng `useCrumb`).
 
 - Giao diện dùng Tailwind CSS v4. Các thành phần dùng chung (`.card`, `.btn`, `.field`, `.badge-*`…) định nghĩa một lần
   trong `src/index.css`; bố cục dùng utility class trực tiếp. Dark mode theo hệ điều hành.

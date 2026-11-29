@@ -5,7 +5,9 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import com.toeicpractice.domain.Exam;
 import com.toeicpractice.domain.ExamQuestion;
 
 public interface ExamQuestionRepository extends JpaRepository<ExamQuestion, Long> {
@@ -15,6 +17,19 @@ public interface ExamQuestionRepository extends JpaRepository<ExamQuestion, Long
 
     boolean existsByQuestionIdIn(java.util.Collection<Long> questionIds);
 
-    @Query("select distinct eq.questionId from ExamQuestion eq")
-    List<Long> findAllUsedQuestionIds();
+    /** Questions this learner has already met, so new exams can prefer the others. */
+    @Query("select distinct eq.questionId from ExamQuestion eq, Exam e where e.id = eq.examId and e.userId = :userId")
+    List<Long> findUsedQuestionIdsByUser(@Param("userId") Long userId);
+
+    /** Same for the accounts in the config (admin, shared practice account), whose exams have no user. */
+    @Query("select distinct eq.questionId from ExamQuestion eq, Exam e where e.id = eq.examId and e.userId is null")
+    List<Long> findUsedQuestionIdsOfConfigAccounts();
+
+    /** Per part of a learner's submitted exams: {part, questions, correct answers}. */
+    @Query("select g.part, count(eq), sum(case when eq.choice = q.answer then 1 else 0 end)"
+            + " from ExamQuestion eq, Exam e, Question q, QuestionGroup g"
+            + " where e.id = eq.examId and q.id = eq.questionId and g.id = q.groupId"
+            + " and e.userId = :userId and e.status = :status"
+            + " group by g.part order by g.part")
+    List<Object[]> scoresPerPart(@Param("userId") Long userId, @Param("status") Exam.Status status);
 }

@@ -17,6 +17,8 @@ import jakarta.servlet.http.HttpServletResponse;
 public class AuthInterceptor implements HandlerInterceptor {
 
     public static final String COOKIE = "toeic_admin";
+    /** Request attribute holding the caller's {@link AuthService.Session}, for {@code @RequestAttribute}. */
+    public static final String SESSION = "toeicSession";
 
     private final AuthService auth;
 
@@ -38,8 +40,9 @@ public class AuthInterceptor implements HandlerInterceptor {
         }
         if (!session.get().role().allows(required)) {
             return reject(response, HttpServletResponse.SC_FORBIDDEN,
-                    "{\"message\":\"Chỉ tài khoản quản trị mới dùng được thư viện đề\"}");
+                    "{\"message\":\"Chỉ tài khoản quản trị mới dùng được chức năng này\"}");
         }
+        request.setAttribute(SESSION, session.get());
         return true;
     }
 
