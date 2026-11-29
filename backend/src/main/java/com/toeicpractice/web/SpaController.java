@@ -11,7 +11,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 @Controller
 public class SpaController {
 
-    @GetMapping({"/library", "/library/**", "/exams/**"})
+    /** Keep in sync with the routes in frontend/src/main.tsx (SpaCacheFilter treats these as the app page too). */
+    @GetMapping({"/library", "/library/**", "/exams/**", "/learners", "/learners/**", "/profile"})
     public String index() {
         return "forward:/index.html";
     }
