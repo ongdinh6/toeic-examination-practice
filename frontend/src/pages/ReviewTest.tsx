@@ -13,6 +13,7 @@ import {
   type TestDetail,
 } from '../api'
 import { cn } from '../cn'
+import ExplanationEditor from '../components/ExplanationEditor'
 import NewSectionForm from '../components/NewSectionForm'
 import Passage from '../components/Passage'
 import QuestionForm from '../components/QuestionForm'
@@ -342,15 +343,19 @@ function QuestionEditor({
   const [saved, setSaved] = useState(() => fieldsOf(q))
   const [status, setStatus] = useState<string | null>(null)
   const [showResolved, setShowResolved] = useState(false)
+  const [explanation, setExplanation] = useState(q.explanation)
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
   const open = openReports(q)
   const resolved = q.reports.filter((r) => r.status === 'RESOLVED')
 
   const save = async () => {
     try {
-      await api.updateQuestion(q.id, { ...draft, answer: draft.answer || null })
+      const updated = await api.updateQuestion(q.id, { ...draft, answer: draft.answer || null })
       setSaved(draft)
-      setStatus('Đã lưu')
+      // The backend drops an explanation written for other options or another answer.
+      const dropped = explanation !== null && updated.explanation === null
+      setStatus(dropped ? 'Đã lưu. Giải thích cũ bị xóa vì đáp án hoặc lựa chọn đã đổi.' : 'Đã lưu')
+      setExplanation(updated.explanation)
     } catch (e) {
       setStatus((e as Error).message)
     }
@@ -419,6 +424,7 @@ function QuestionEditor({
           {status && <span className="muted text-xs">{status}</span>}
         </div>
       )}
+      <ExplanationEditor questionId={q.id} value={explanation} onSaved={setExplanation} />
 
       {open.map((r) => (
         <ReportCard

@@ -3,7 +3,7 @@
 export type GroupType = 'SINGLE' | 'PASSAGE' | 'DOUBLE' | 'TRIPLE'
 export type TestStatus = 'EMPTY' | 'DRAFT' | 'PUBLISHED'
 export type JobStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED'
-export type ExamMode = 'FULL_READING' | 'PART'
+export type ExamMode = 'FULL_READING' | 'PART' | 'MISTAKES'
 export type ExamStatus = 'IN_PROGRESS' | 'SUBMITTED'
 export type Letter = 'A' | 'B' | 'C' | 'D'
 export const LETTERS: Letter[] = ['A', 'B', 'C', 'D']
@@ -29,6 +29,8 @@ export interface TestSummary {
   warnings: string[]
   latestJob: JobView | null
   openReports: number
+  /** questions whose explanation has not been written yet */
+  missingExplanations: number
 }
 
 export interface BookView {
@@ -55,6 +57,7 @@ export interface QuestionView {
   optionC: string | null
   optionD: string | null
   answer: string | null
+  explanation: string | null
   reports: ReportView[]
 }
 
@@ -109,6 +112,14 @@ export interface TestDetail {
   groups: GroupView[]
 }
 
+/** Progress of writing explanations into the database, one test after another. */
+export interface ExplanationStatus {
+  running: boolean
+  current: string | null
+  waiting: number
+  error: string | null
+}
+
 export interface TestSpec {
   number: number
   pageFrom: number
@@ -159,6 +170,12 @@ export interface PartScore {
   part: number
   correct: number
   total: number
+}
+
+/** Questions whose latest answer was wrong. */
+export interface Mistakes {
+  total: number
+  perPart: Record<string, number>
 }
 
 export interface ExamView {
@@ -283,8 +300,6 @@ export const learners = {
   setLocked: (id: number, locked: boolean) =>
     request<LearnerSummary>('PUT', `/api/admin/learners/${id}/lock`, { locked }),
   setRole: (id: number, role: Role) => request<LearnerSummary>('PUT', `/api/admin/learners/${id}/role`, { role }),
-  resetPassword: (id: number, newPassword: string) =>
-    request<void>('PUT', `/api/admin/learners/${id}/password`, { newPassword }),
 }
 
 /** The logged-in account itself. */
@@ -342,6 +357,7 @@ export const api = {
   resolveReport: (id: number) => request<void>('POST', `/api/reports/${id}/resolve`),
   reopenReport: (id: number) => request<void>('POST', `/api/reports/${id}/reopen`),
   exams: () => request<ExamSummary[]>('GET', '/api/exams'),
+  mistakes: () => request<Mistakes>('GET', '/api/exams/mistakes'),
   createExam: (body: { mode: ExamMode; part?: number; questionCount?: number; bookIds: number[] }) =>
     request<ExamSummary>('POST', '/api/exams', body),
   exam: (id: number) => request<ExamView>('GET', `/api/exams/${id}`),
@@ -349,8 +365,10 @@ export const api = {
     request<void>('PUT', `/api/exams/${examId}/answers`, { questionId, choice }),
   submit: (examId: number) => request<ExamView>('POST', `/api/exams/${examId}/submit`),
   deleteExam: (id: number) => request<void>('DELETE', `/api/exams/${id}`),
-  explain: (questionId: number) =>
-    request<{ explanation: string }>('POST', `/api/questions/${questionId}/explanation`),
+  explanationStatus: () => request<ExplanationStatus>('GET', '/api/explanations/status'),
+  generateExplanations: () => request<ExplanationStatus>('POST', '/api/explanations/generate'),
+  updateExplanation: (questionId: number, explanation: string) =>
+    request<{ explanation: string | null }>('PUT', `/api/questions/${questionId}/explanation`, { explanation }),
 }
 
 export const GROUP_TYPE_LABEL: Record<GroupType, string> = {

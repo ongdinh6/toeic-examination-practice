@@ -4,16 +4,14 @@ import { cn } from '../cn'
 const MIN_PASSWORD = 6
 
 /**
- * New password + confirmation, with the current password first when `askCurrent`. Calls `onSave` with the values;
- * a rejected promise shows its message.
+ * Current password, new password and its confirmation. Calls `onSave` with the values; a rejected promise shows its
+ * message.
  */
 export default function PasswordForm({
-  askCurrent,
   submitLabel,
   onSave,
   className,
 }: {
-  askCurrent: boolean
   submitLabel: string
   onSave: (current: string, next: string) => Promise<void>
   className?: string
@@ -53,19 +51,17 @@ export default function PasswordForm({
 
   return (
     <form className={cn('space-y-3', className)} onSubmit={submit}>
-      {askCurrent && (
-        <label className="label">
-          Mật khẩu hiện tại
-          <input
-            className="field"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={current}
-            onChange={(e) => setCurrent(e.target.value)}
-          />
-        </label>
-      )}
+      <label className="label">
+        Mật khẩu hiện tại
+        <input
+          className="field"
+          type="password"
+          autoComplete="current-password"
+          required
+          value={current}
+          onChange={(e) => setCurrent(e.target.value)}
+        />
+      </label>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="label">
           Mật khẩu mới

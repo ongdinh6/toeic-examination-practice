@@ -103,7 +103,6 @@ export default function Profile() {
             <p className="muted mt-1 text-sm">Sau khi đổi, các thiết bị khác đang đăng nhập tài khoản này sẽ bị đăng xuất.</p>
             <PasswordForm
               className="mt-4"
-              askCurrent
               submitLabel="Đổi mật khẩu"
               onSave={(current, next) => profileApi.changePassword(current, next)}
             />

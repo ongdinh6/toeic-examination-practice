@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -26,7 +27,6 @@ import com.toeicpractice.domain.QuestionReport;
 import com.toeicpractice.domain.TestSet;
 import com.toeicpractice.importing.ImportService;
 import com.toeicpractice.importing.LibraryService;
-import com.toeicpractice.llm.LlmClient;
 import com.toeicpractice.repo.BookRepository;
 import com.toeicpractice.repo.ExamQuestionRepository;
 import com.toeicpractice.repo.ExamRepository;
@@ -44,6 +44,8 @@ public class ExamService {
     /** Suggested seconds per question for part practice, from the usual 75-minute pacing advice. */
     private static final Map<Integer, Integer> SECONDS_PER_QUESTION = Map.of(5, 25, 6, 35, 7, 60);
     private static final int FULL_READING_SECONDS = 75 * 60;
+    /** A review of earlier mistakes stays short; the rest is offered again afterwards. */
+    private static final int MISTAKES_PER_EXAM = 30;
 
     private final ExamRepository exams;
     private final ExamQuestionRepository examQuestions;
@@ -51,12 +53,11 @@ public class ExamService {
     private final QuestionGroupRepository groups;
     private final TestSetRepository tests;
     private final BookRepository books;
-    private final LlmClient llm;
     private final QuestionReportRepository reports;
     private final ExamGenerator generator = new ExamGenerator(new SecureRandom());
 
     public ExamService(ExamRepository exams, ExamQuestionRepository examQuestions, QuestionRepository questions,
-            QuestionGroupRepository groups, TestSetRepository tests, BookRepository books, LlmClient llm,
+            QuestionGroupRepository groups, TestSetRepository tests, BookRepository books,
             QuestionReportRepository reports) {
         this.exams = exams;
         this.examQuestions = examQuestions;
@@ -64,7 +65,6 @@ public class ExamService {
         this.groups = groups;
         this.tests = tests;
         this.books = books;
-        this.llm = llm;
         this.reports = reports;
     }
 
@@ -91,6 +91,10 @@ public class ExamService {
     }
 
     public record PartScore(int part, int correct, int total) {
+    }
+
+    /** Questions whose latest answer was wrong, in total and per part. */
+    public record Mistakes(int total, Map<Integer, Integer> perPart) {
     }
 
     public record ExamGroup(Long groupId, int part, QuestionGroup.GroupType groupType, String title,
@@ -122,13 +126,15 @@ public class ExamService {
         Set<Long> usedQuestionIds = new HashSet<>(viewer.userId() == null
                 ? examQuestions.findUsedQuestionIdsOfConfigAccounts()
                 : examQuestions.findUsedQuestionIdsByUser(viewer.userId()));
+        Map<Long, Integer> mistakes = openMistakes(answersOf(viewer));
         Map<Long, List<Question>> qsByGroup = qs.stream().collect(Collectors.groupingBy(q -> q.groupId));
 
         List<ExamGenerator.Candidate> pool = gs.stream()
                 .filter(g -> qsByGroup.containsKey(g.id))
                 .map(g -> new ExamGenerator.Candidate(g.id, g.testId, g.part, g.groupType, g.ordinal,
                         qsByGroup.get(g.id).size(),
-                        qsByGroup.get(g.id).stream().anyMatch(q -> usedQuestionIds.contains(q.id))))
+                        qsByGroup.get(g.id).stream().anyMatch(q -> usedQuestionIds.contains(q.id)),
+                        qsByGroup.get(g.id).stream().anyMatch(q -> mistakes.containsKey(q.id))))
                 .toList();
 
         Exam exam = new Exam();
@@ -141,6 +147,16 @@ public class ExamService {
             chosen = generator.fullReading(pool);
             firstNumber = 101;
             exam.timeLimitSeconds = FULL_READING_SECONDS;
+        } else if (req.mode() == Exam.Mode.MISTAKES) {
+            chosen = ExamGenerator.mistakes(oldestMistakesFirst(pool, qs, mistakes), MISTAKES_PER_EXAM);
+            if (chosen.isEmpty()) {
+                throw new ApiException(400, "Bạn không còn câu sai nào cần làm lại");
+            }
+            // Mixed parts, so no real answer-sheet numbers. Must stay below 101: view() rewrites the [[131]] blanks
+            // one by one, which only works while new and original numbers do not overlap.
+            firstNumber = 1;
+            exam.timeLimitSeconds = chosen.stream()
+                    .mapToInt(c -> c.size() * SECONDS_PER_QUESTION.get(c.part())).sum();
         } else {
             Integer part = req.part();
             if (part == null || !FIRST_NUMBER.containsKey(part)) {
@@ -163,6 +179,8 @@ public class ExamService {
         if (exam.mode == Exam.Mode.PART) {
             exam.timeLimitSeconds = ordered.size() * SECONDS_PER_QUESTION.get(exam.part);
             exam.title = "Luyện Part " + exam.part + " - " + ordered.size() + " câu";
+        } else if (exam.mode == Exam.Mode.MISTAKES) {
+            exam.title = "Ôn câu sai - " + ordered.size() + " câu";
         } else {
             exam.title = "Đề Reading ngẫu nhiên - " + ordered.size() + " câu";
         }
@@ -178,6 +196,49 @@ public class ExamService {
         }
         exams.flush();
         return ExamSummary.of(exams.findById(exam.id).orElseThrow());
+    }
+
+    // ---- Mistakes ----
+
+    @Transactional(readOnly = true)
+    public Mistakes mistakes(Session viewer) {
+        Map<Long, Integer> open = openMistakes(answersOf(viewer));
+        Map<Integer, Integer> perPart = new TreeMap<>();
+        open.values().forEach(part -> perPart.merge(part, 1, Integer::sum));
+        return new Mistakes(open.size(), perPart);
+    }
+
+    private List<Object[]> answersOf(Session viewer) {
+        return viewer.userId() == null
+                ? examQuestions.answersOfConfigAccounts()
+                : examQuestions.answersOfUser(viewer.userId());
+    }
+
+    /**
+     * Questions whose latest answer was wrong ({question id, part}), the longest-standing mistake first. Answering
+     * correctly once clears a question; skipping it changes nothing.
+     *
+     * @param answers rows of {@link ExamQuestionRepository#answersOfUser}, oldest first
+     */
+    static Map<Long, Integer> openMistakes(List<Object[]> answers) {
+        Map<Long, Integer> open = new LinkedHashMap<>();
+        for (Object[] row : answers) {
+            Long questionId = (Long) row[0];
+            open.remove(questionId); // a repeated mistake moves to the end
+            if (!row[2].equals(row[3])) {
+                open.put(questionId, (Integer) row[1]);
+            }
+        }
+        return open;
+    }
+
+    private static List<ExamGenerator.Candidate> oldestMistakesFirst(List<ExamGenerator.Candidate> pool,
+            List<Question> qs, Map<Long, Integer> mistakes) {
+        Map<Long, Long> groupOfQuestion = qs.stream().collect(Collectors.toMap(q -> q.id, q -> q.groupId));
+        Map<Long, ExamGenerator.Candidate> byGroup = pool.stream()
+                .collect(Collectors.toMap(ExamGenerator.Candidate::groupId, Function.identity()));
+        return mistakes.keySet().stream().map(groupOfQuestion::get).filter(Objects::nonNull).distinct()
+                .map(byGroup::get).toList();
     }
 
     // ---- Read ----
@@ -317,47 +378,5 @@ public class ExamService {
     @Transactional
     public void delete(Long examId, Session viewer) {
         exams.delete(own(examId, viewer));
-    }
-
-    // ---- Explanations ----
-
-    private static final String EXPLAIN_SYSTEM = """
-            Bạn là giáo viên luyện thi TOEIC cho người Việt. Giải thích ngắn gọn, rõ ràng bằng tiếng Việt, \
-            dùng Markdown. Cấu trúc: (1) Dịch nghĩa câu hỏi / câu cần điền. (2) Vì sao đáp án đúng là đúng — \
-            chỉ ra từ khóa, ngữ pháp hoặc câu trong đoạn văn làm căn cứ (trích nguyên văn tiếng Anh). \
-            (3) Vì sao từng phương án còn lại sai. (4) Từ vựng đáng nhớ kèm nghĩa. Không dài quá 300 từ.""";
-
-    /** Generates (once) and returns a Vietnamese explanation for a question. */
-    public String explain(Long questionId) {
-        Question q = questions.findById(questionId).orElseThrow(() -> ApiException.notFound("câu hỏi"));
-        if (q.explanation != null) {
-            return q.explanation;
-        }
-        if (q.answer == null) {
-            throw new ApiException(400, "Câu hỏi chưa có đáp án");
-        }
-        QuestionGroup g = groups.findById(q.groupId).orElseThrow();
-        StringBuilder prompt = new StringBuilder();
-        prompt.append("TOEIC Reading Part ").append(g.part).append(".\n\n");
-        if (g.passage != null) {
-            prompt.append("Đoạn văn (chỗ trống được ghi là [[số câu]]):\n").append(g.passage).append("\n\n");
-        }
-        prompt.append("Câu ").append(q.number).append(": ").append(q.prompt).append('\n')
-                .append("(A) ").append(q.optionA).append('\n')
-                .append("(B) ").append(q.optionB).append('\n')
-                .append("(C) ").append(q.optionC).append('\n')
-                .append("(D) ").append(q.optionD).append("\n\n")
-                .append("Đáp án đúng: (").append(q.answer).append(")\n")
-                .append("Hãy giải thích.");
-        String text = llm.ask(EXPLAIN_SYSTEM, prompt.toString()).value();
-        saveExplanation(questionId, text);
-        return text;
-    }
-
-    private void saveExplanation(Long questionId, String text) {
-        questions.findById(questionId).ifPresent(q -> {
-            q.explanation = text;
-            questions.save(q);
-        });
     }
 }

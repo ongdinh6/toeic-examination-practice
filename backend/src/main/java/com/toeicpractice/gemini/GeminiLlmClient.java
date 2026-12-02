@@ -88,21 +88,6 @@ public class GeminiLlmClient implements LlmClient {
         }
     }
 
-    @Override
-    public Result<String> ask(String system, String prompt) {
-        GenerateContentConfig config = GenerateContentConfig.builder()
-                .systemInstruction(Content.fromParts(Part.fromText(system)))
-                .maxOutputTokens(8192)
-                .build();
-        GenerateContentResponse response = call(
-                List.of(Content.builder().role("user").parts(List.of(Part.fromText(prompt))).build()), config);
-        String text = response.text();
-        if (text == null || text.isBlank()) {
-            throw new IllegalStateException("Gemini không trả về nội dung (finishReason=" + finishReason(response) + ")");
-        }
-        return new Result<>(text.trim(), usage(response));
-    }
-
     /**
      * Tries the configured models in order. The free tier allows a fixed number of requests per day
      * <em>per model</em>, so a model whose daily quota is used up is skipped until the quota resets

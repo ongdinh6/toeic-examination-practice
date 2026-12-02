@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, LETTERS, type ExamGroup, type ExamItem, type ExamView, type Letter } from '../api'
 import { cn } from '../cn'
+import MistakesReminder from '../components/MistakesReminder'
 import Passage, { MarkdownText } from '../components/Passage'
 import ReportDialog from '../components/ReportDialog'
 import { useCrumb } from '../crumbs'
@@ -139,6 +140,7 @@ export default function ExamPage() {
         )}
         {error && <p className="error-text">{error}</p>}
         {submitted && <ScoreCard exam={exam} />}
+        {submitted && exam.mine && <MistakesReminder />}
         {exam.groups.map((g, i) => (
           <div key={g.groupId} className="space-y-3">
             {(i === 0 || exam.groups[i - 1].part !== g.part) && (
@@ -279,23 +281,8 @@ function QuestionBlock({
   submitted: boolean
   onChoose: (q: ExamItem, c: Letter) => void
 }) {
-  const [explanation, setExplanation] = useState(q.explanation)
   const [reporting, setReporting] = useState(false)
   const [reported, setReported] = useState(q.reported)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const explain = async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      setExplanation((await api.explain(q.questionId)).explanation)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setLoading(false)
-    }
-  }
 
   return (
     <div className="scroll-mt-24 py-4" id={`q${q.displayNumber}`}>
@@ -382,16 +369,17 @@ function QuestionBlock({
       </div>
       {submitted && (
         <div className="mt-3">
-          {explanation ? (
-            <div className="rounded-xl bg-indigo-50/70 px-4 py-1 dark:bg-indigo-950/40">
-              <MarkdownText text={explanation} />
-            </div>
+          {q.explanation ? (
+            // Open for the questions worth reviewing; the others stay one click away.
+            <details open={!q.correct} className="rounded-xl bg-indigo-50/70 px-4 py-2 dark:bg-indigo-950/40">
+              <summary className="cursor-pointer text-sm font-medium text-indigo-700 dark:text-indigo-300">
+                Giải thích đáp án
+              </summary>
+              <MarkdownText text={q.explanation} />
+            </details>
           ) : (
-            <button className="btn btn-sm" onClick={explain} disabled={loading}>
-              {loading ? 'Đang tạo giải thích…' : '✨ Giải thích (AI)'}
-            </button>
+            <p className="muted text-xs">Câu này chưa có giải thích.</p>
           )}
-          {error && <span className="error-text ml-2">{error}</span>}
         </div>
       )}
     </div>

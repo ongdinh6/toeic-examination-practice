@@ -1,7 +1,6 @@
 package com.toeicpractice.web;
 
 import java.util.List;
-import java.util.Map;
 
 import org.springframework.web.bind.annotation.*;
 
@@ -34,6 +33,12 @@ public class ExamController {
         return exams.create(req, viewer);
     }
 
+    /** Questions the learner should practise again. */
+    @GetMapping("/exams/mistakes")
+    public ExamService.Mistakes mistakes(@RequestAttribute(AuthInterceptor.SESSION) Session viewer) {
+        return exams.mistakes(viewer);
+    }
+
     @GetMapping("/exams/{id}")
     public ExamService.ExamView view(@PathVariable Long id, @RequestAttribute(AuthInterceptor.SESSION) Session viewer) {
         return exams.view(id, viewer);
@@ -54,10 +59,5 @@ public class ExamController {
     @DeleteMapping("/exams/{id}")
     public void delete(@PathVariable Long id, @RequestAttribute(AuthInterceptor.SESSION) Session viewer) {
         exams.delete(id, viewer);
-    }
-
-    @PostMapping("/questions/{id}/explanation")
-    public Map<String, String> explain(@PathVariable Long id) {
-        return Map.of("explanation", exams.explain(id));
     }
 }
