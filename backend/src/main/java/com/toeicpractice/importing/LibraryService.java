@@ -63,7 +63,8 @@ public class LibraryService {
     }
 
     public record TestSummary(Long id, int number, TestSet.Status status, int questionCount,
-            Map<Integer, Integer> questionsPerPart, List<String> warnings, JobView latestJob, int openReports) {
+            Map<Integer, Integer> questionsPerPart, List<String> warnings, JobView latestJob, int openReports,
+            int missingExplanations) {
     }
 
     public record JobView(Long id, Long testId, ImportJob.Status status, String currentStep, String error,
@@ -84,10 +85,10 @@ public class LibraryService {
     }
 
     public record QuestionView(Long id, int number, String prompt, String optionA, String optionB,
-            String optionC, String optionD, String answer, List<ReportView> reports) {
+            String optionC, String optionD, String answer, String explanation, List<ReportView> reports) {
         static QuestionView of(Question q, List<ReportView> reports) {
             return new QuestionView(q.id, q.number, q.prompt, q.optionA, q.optionB, q.optionC, q.optionD, q.answer,
-                    reports);
+                    q.explanation, reports);
         }
     }
 
@@ -142,7 +143,8 @@ public class LibraryService {
                 int open = qs.isEmpty() ? 0 : reports.findByQuestionIdInAndStatus(
                         qs.stream().map(q -> q.id).toList(), QuestionReport.Status.OPEN).size();
                 summaries.add(new TestSummary(t.id, t.number, t.status, qs.size(), perPart(gs, qs),
-                        warnings(gs, qs), JobView.of(latestJobByTest.get(t.id)), open));
+                        warnings(gs, qs), JobView.of(latestJobByTest.get(t.id)), open,
+                        (int) qs.stream().filter(q -> isBlank(q.explanation)).count()));
             }
             result.add(new BookView(b.id, b.name, b.section, summaries));
         }
@@ -209,6 +211,7 @@ public class LibraryService {
     @Transactional
     public QuestionView updateQuestion(Long questionId, QuestionInput in) {
         Question q = questions.findById(questionId).orElseThrow(() -> ApiException.notFound("câu hỏi"));
+        List<String> before = Arrays.asList(q.optionA, q.optionB, q.optionC, q.optionD, q.answer);
         q.prompt = in.prompt() == null ? "" : in.prompt();
         q.optionA = in.optionA();
         q.optionB = in.optionB();
@@ -219,6 +222,9 @@ public class LibraryService {
             throw new ApiException(400, "Đáp án phải là A, B, C hoặc D");
         }
         q.answer = letter;
+        if (!before.equals(Arrays.asList(q.optionA, q.optionB, q.optionC, q.optionD, q.answer))) {
+            q.explanation = null; // it argues for the old answer and options; the next run writes a new one
+        }
         return QuestionView.of(q, List.of());
     }
 

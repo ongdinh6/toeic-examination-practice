@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, type BookView, type ExamMode, type ExamSummary } from '../api'
+import { useAuth } from '../auth'
 import { cn } from '../cn'
+import MistakesReminder from '../components/MistakesReminder'
+import { ExamFormSkeleton, ExamListSkeleton } from '../components/Skeleton'
 
 const PART_DEFAULT_COUNT: Record<number, number> = { 5: 30, 6: 16, 7: 20 }
 const PARTS = [
@@ -12,8 +15,10 @@ const PARTS = [
 
 export default function Home() {
   const navigate = useNavigate()
-  const [books, setBooks] = useState<BookView[]>([])
-  const [exams, setExams] = useState<ExamSummary[]>([])
+  const { me } = useAuth()
+  /** null while loading */
+  const [books, setBooks] = useState<BookView[] | null>(null)
+  const [exams, setExams] = useState<ExamSummary[] | null>(null)
   const [mode, setMode] = useState<ExamMode>('FULL_READING')
   const [part, setPart] = useState(5)
   const [count, setCount] = useState(30)
@@ -21,13 +26,17 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const load = () => {
-    api.books().then(setBooks).catch((e) => setError(e.message))
-    api.exams().then(setExams).catch((e) => setError(e.message))
-  }
-  useEffect(load, [])
+  const [examsError, setExamsError] = useState<string | null>(null)
 
-  const usable = books.filter((b) => b.tests.some((t) => t.status === 'PUBLISHED'))
+  const loadExams = () => {
+    api.exams().then(setExams).catch((e) => setExamsError(e.message))
+  }
+  useEffect(() => {
+    api.books().then(setBooks).catch((e) => setError(e.message))
+    loadExams()
+  }, [])
+
+  const usable = (books ?? []).filter((b) => b.tests.some((t) => t.status === 'PUBLISHED'))
 
   const create = async () => {
     setBusy(true)
@@ -47,24 +56,37 @@ export default function Home() {
   const remove = async (id: number) => {
     if (!confirm('Xóa bài làm này?')) return
     await api.deleteExam(id)
-    load()
+    loadExams()
   }
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <div className="empty:hidden lg:col-span-2">
+        {/* Remounted when an exam is deleted, because its mistakes go with it. */}
+        <MistakesReminder key={exams?.length} />
+      </div>
       <section className="card">
         <h2 className="text-xl">Tạo đề mới</h2>
         <p className="muted mt-1 text-sm">
-          Câu hỏi được bốc ngẫu nhiên từ các đề đã publish và trộn giữa các bộ đề. Câu bạn chưa làm được ưu tiên.
+          Câu hỏi được bốc ngẫu nhiên từ các đề đã publish và trộn giữa các bộ đề. Câu bạn chưa làm được ưu tiên, xen
+          kẽ với các câu bạn từng làm sai.
         </p>
 
-        {usable.length === 0 ? (
+        {books === null ? (
+          !error && <ExamFormSkeleton />
+        ) : usable.length === 0 ? (
           <p className="mt-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-            Chưa có đề nào được publish. Vào{' '}
-            <Link to="/library" className="font-medium underline">
-              Thư viện đề
-            </Link>{' '}
-            để import và duyệt đề.
+            {me?.role === 'ADMIN' ? (
+              <>
+                Chưa có đề nào được publish. Vào{' '}
+                <Link to="/library" className="font-medium underline">
+                  Thư viện đề
+                </Link>{' '}
+                để import và duyệt đề.
+              </>
+            ) : (
+              'Chưa có đề nào để luyện. Hãy quay lại sau.'
+            )}
           </p>
         ) : (
           <div className="mt-6 space-y-5">
@@ -172,7 +194,10 @@ export default function Home() {
 
       <section className="card">
         <h2 className="text-xl">Lịch sử làm bài</h2>
-        {exams.length === 0 ? (
+        {examsError && <p className="error-text mt-4">{examsError}</p>}
+        {exams === null ? (
+          !examsError && <ExamListSkeleton />
+        ) : exams.length === 0 ? (
           <p className="muted mt-4 text-sm">Chưa có bài nào.</p>
         ) : (
           <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">

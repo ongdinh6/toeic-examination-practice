@@ -250,16 +250,6 @@ class AuthServiceTest {
     }
 
     @Test
-    void adminResetLogsTheLearnerOut() {
-        String token = auth.register("quenmk", "matkhau1");
-        long id = accounts.byName.get("quenmk").id();
-        assertEquals(400, assertThrows(ApiException.class, () -> auth.resetPassword(id, "1")).status());
-        auth.resetPassword(id, "moi12345");
-        assertFalse(auth.session(token).isPresent());
-        assertTrue(auth.session(auth.login("quenmk", "moi12345")).isPresent());
-    }
-
-    @Test
     void registrationsAreRateLimited() {
         for (int i = 0; i < AuthService.REGISTRATIONS_PER_HOUR; i++) {
             auth.register("hocvien" + (100 + i), "matkhau1");

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type BookView, type FileView, type JobView, type TestSpec, type TestStatus } from '../api'
 import { cn } from '../cn'
+import ExplanationPanel from '../components/ExplanationPanel'
 
 /** Tokens used by an import job (input incl. cached / output incl. thinking). */
 function tokenUsage(j: JobView) {
@@ -82,6 +83,8 @@ export default function Library() {
         </div>
       )}
 
+      <ExplanationPanel books={books} onProgress={load} />
+
       {books.map((b) => (
         <section className="card" key={b.id}>
           <h2 className="mb-4 text-lg">{b.name}</h2>
@@ -95,6 +98,7 @@ export default function Library() {
                     <th>Đề</th>
                     <th>Trạng thái</th>
                     <th>Số câu (P5/P6/P7)</th>
+                    <th>Giải thích</th>
                     <th>Cảnh báo</th>
                     <th>Import</th>
                     <th />
@@ -112,6 +116,13 @@ export default function Library() {
                         <span className="muted">
                           ({t.questionsPerPart['5'] ?? 0}/{t.questionsPerPart['6'] ?? 0}/{t.questionsPerPart['7'] ?? 0})
                         </span>
+                      </td>
+                      <td className="whitespace-nowrap tabular-nums">
+                        {t.questionCount > 0 ? (
+                          `${t.questionCount - t.missingExplanations}/${t.questionCount}`
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
                       </td>
                       <td className="max-w-xs">
                         <div className="flex flex-wrap items-center gap-1.5">

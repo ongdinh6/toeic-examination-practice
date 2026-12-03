@@ -11,9 +11,13 @@ từng trang và chuyển thành ngân hàng câu hỏi. Sau khi bạn duyệt, 
 - **Duyệt và sửa đề**: xem ảnh trang gốc cạnh dữ liệu đã trích; sửa đề bài, lựa chọn, đáp án, đoạn văn; tự thêm
   section hoặc câu hỏi; publish khi đã sẵn sàng.
 - **Trộn đề thông minh**: Full Reading 100 câu / 75 phút theo đúng cấu trúc TOEIC, hoặc luyện riêng từng Part. Các
-  đoạn văn luôn đi kèm đủ câu hỏi của nó; câu chưa làm được ưu tiên.
+  đoạn văn luôn đi kèm đủ câu hỏi của nó; câu chưa làm được ưu tiên, xen kẽ khoảng 30% câu từng làm sai.
+- **Nhắc làm lại câu sai**: trang luyện đề và trang kết quả báo số câu sai chưa sửa được; bấm *Làm lại câu sai* để
+  tạo bài ôn khoảng 30 câu. Làm đúng một lần là câu được gỡ khỏi danh sách.
 - **Làm bài và xem kết quả**: đồng hồ đếm ngược, lưới câu hỏi, điểm theo từng Part, xem lại trang gốc.
-- **Giải thích bằng tiếng Việt** do AI tạo cho từng câu: dịch nghĩa, lý do đáp án đúng/sai, từ vựng.
+- **Giải thích bằng tiếng Việt** cho từng câu: dịch nghĩa, lý do đáp án đúng/sai, từ vựng. Quản trị viên bấm *Tạo
+  giải thích* trong thư viện, AI viết cho cả đề và lưu vào database; học viên đọc ngay khi xem kết quả. Có thể sửa
+  từng giải thích trong màn hình duyệt đề.
 - **Báo lỗi câu hỏi** ngay khi luyện (⚑), kèm lý do và bản sửa đề xuất; lỗi được đánh dấu và đếm theo từng Part trong
   màn hình sửa đề.
 - **Phải đăng nhập mới luyện đề được** (nội dung sách có bản quyền, nên không mở công khai). Học viên **tự đăng ký**
@@ -21,7 +25,7 @@ từng trang và chuyển thành ngân hàng câu hỏi. Sau khi bạn duyệt, 
   riêng**: lịch sử làm bài, và đề mới ưu tiên câu mà chính học viên đó chưa gặp. Vẫn còn tài khoản luyện đề dùng chung
   trong cấu hình nếu muốn.
 - **Quản lý học viên** (quản trị viên): danh sách học viên, hồ sơ từng người với nhật ký học tập (độ chính xác theo
-  Part, từng bài đã làm), khóa / mở khóa, cấp hoặc bỏ quyền quản trị, đặt lại mật khẩu. Chỉ tài khoản quản trị được
+  Part, từng bài đã làm), khóa / mở khóa, cấp hoặc bỏ quyền quản trị. Chỉ tài khoản quản trị được
   import, sửa và publish đề.
 - **Hồ sơ của tôi**: mỗi tài khoản có một biểu tượng con vật (hiện ở góc trên sau khi đăng nhập), tự chọn biểu tượng
   khác, đổi mật khẩu và xem nhật ký học tập của mình. Mọi trang có breadcrumb.
@@ -173,7 +177,8 @@ backend/               Spring Boot API
     auth/              đăng nhập, đăng ký học viên, băm mật khẩu, phân quyền API
     domain/ repo/      entity JPA và repository
     importing/         import đề, thư viện, duyệt/sửa, báo lỗi
-    exam/              sinh đề, làm bài, chấm điểm, giải thích
+    exam/              sinh đề, làm bài, chấm điểm
+    explain/           viết giải thích đáp án hàng loạt, lưu vào database
     llm/ gemini/ claude/   lớp gọi AI
     pdf/               lưu file, cắt trang, render ảnh trang
     web/               REST controller

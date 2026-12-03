@@ -5,7 +5,6 @@ import { useAuth } from '../auth'
 import { cn } from '../cn'
 import Avatar from '../components/Avatar'
 import JournalView, { StatTiles } from '../components/Journal'
-import PasswordForm from '../components/PasswordFields'
 import { useCrumb } from '../crumbs'
 import { fmt, fmtDate, scoreBadge } from '../format'
 
@@ -98,7 +97,7 @@ function LearnerList() {
         <div>
           <h1 className="text-xl">Học viên</h1>
           <p className="muted mt-1 text-sm">
-            Các tài khoản tự đăng ký. Bấm vào tên để mở hồ sơ: nhật ký học tập, quyền, khóa tài khoản, đặt lại mật khẩu.
+            Các tài khoản tự đăng ký. Bấm vào tên để mở hồ sơ: nhật ký học tập, quyền, khóa tài khoản.
             Tài khoản quản trị và tài khoản luyện đề dùng chung (trong cấu hình) không nằm trong danh sách này.
           </p>
         </div>
@@ -216,19 +215,6 @@ function LearnerProfile({ id }: { id: number }) {
       </section>
 
       <JournalView journal={journal} />
-
-      <section className="card">
-        <h2 className="text-lg">Đặt lại mật khẩu</h2>
-        <p className="muted mt-1 text-sm">
-          Dùng khi học viên quên mật khẩu. Học viên bị đăng xuất khỏi mọi thiết bị và đăng nhập lại bằng mật khẩu mới.
-        </p>
-        <PasswordForm
-          className="mt-4"
-          askCurrent={false}
-          submitLabel="Đặt mật khẩu mới"
-          onSave={(_, next) => learners.resetPassword(l.id, next)}
-        />
-      </section>
     </div>
   )
 }

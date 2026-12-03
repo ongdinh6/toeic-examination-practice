@@ -19,7 +19,6 @@ import com.anthropic.models.messages.CacheControlEphemeral;
 import com.anthropic.models.messages.ContentBlockParam;
 import com.anthropic.models.messages.DocumentBlockParam;
 import com.anthropic.models.messages.ImageBlockParam;
-import com.anthropic.models.messages.Message;
 import com.anthropic.models.messages.MessageCreateParams;
 import com.anthropic.models.messages.RawMessageStreamEvent;
 import com.anthropic.models.messages.StopReason;
@@ -119,27 +118,6 @@ public class ClaudeLlmClient implements LlmClient {
         } catch (Exception e) {
             throw new IllegalStateException("Không đọc được JSON trả về từ Claude: " + e.getMessage(), e);
         }
-    }
-
-    @Override
-    public Result<String> ask(String system, String prompt) {
-        MessageCreateParams params = MessageCreateParams.builder()
-                .model(props.claude().model())
-                .maxTokens(16000L)
-                .system(system)
-                .addUserMessage(prompt)
-                .putAdditionalHeader("anthropic-beta", FALLBACK_BETA)
-                .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
-                .build();
-        Message response = client().messages().create(params);
-        if (response.stopReason().filter(StopReason.REFUSAL::equals).isPresent()) {
-            throw new IllegalStateException("Claude từ chối xử lý yêu cầu này (refusal)");
-        }
-        StringBuilder text = new StringBuilder();
-        response.content().forEach(block -> block.text().ifPresent(t -> text.append(t.text())));
-        var u = response.usage();
-        return new Result<>(text.toString().trim(), new Usage(u.inputTokens(), u.outputTokens(),
-                u.cacheReadInputTokens().orElse(0L), u.cacheCreationInputTokens().orElse(0L)));
     }
 
     private AnthropicClient client() {

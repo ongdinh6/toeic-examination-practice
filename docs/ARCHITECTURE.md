@@ -25,7 +25,7 @@ flowchart LR
     API --> Import & Exam
     Import --> Pdf --> Store
     Import -- "PDF đề + đáp án" --> LLM
-    Exam -- "giải thích tiếng Việt" --> LLM
+    Import -- "viết giải thích hàng loạt" --> LLM
     API & Import & Exam --> DB
 ```
 
@@ -111,8 +111,8 @@ sequenceDiagram
 
 ### Lớp gọi AI
 
-`LlmClient` là interface chung với hai thao tác: `extract` (trả JSON theo kiểu dữ liệu cho trước) và `ask` (trả lời
-Markdown, dùng cho giải thích). Bean được chọn bằng `app.llm.provider`:
+`LlmClient` là interface chung với thao tác `extract` (trả JSON theo kiểu dữ liệu cho trước), dùng cho cả import và
+viết giải thích. Bean được chọn bằng `app.llm.provider`:
 
 | | `GeminiLlmClient` (mặc định) | `ClaudeLlmClient` |
 |---|---|---|
@@ -127,10 +127,23 @@ Markdown, dùng cho giải thích). Bean được chọn bằng `app.llm.provide
 - **Full Reading**: 30 câu Part 5, 4 đoạn Part 6, rồi Part 7. Các đoạn đơn của Part 7 đi theo **khung số câu của một đề
   thật chọn ngẫu nhiên** (ví dụ 2-2-2-2-3-3-3-4-4-4), nên tổng vẫn là 29 câu; tiếp theo là 2 đoạn đôi và 3 đoạn ba.
 - **Luyện theo Part**: lấy trọn các nhóm cho đến khi đủ số câu yêu cầu.
-- Nhóm chưa từng xuất hiện trong bài thi nào được ưu tiên trước.
+- Nhóm học viên chưa gặp được ưu tiên trước, nhưng mỗi chỗ có 30% khả năng dành cho một nhóm có **câu sai chưa sửa**
+  (`MISTAKE_SHARE`). Khi hết câu mới, câu sai đứng trước các câu đã làm đúng.
+- **Ôn câu sai** (`MISTAKES`): một câu là "sai chưa sửa" khi câu trả lời gần nhất trong các bài đã nộp là sai (câu bỏ
+  trống không tính). Tính trực tiếp từ lịch sử (`ExamService.openMistakes`), không có bảng riêng. Bài ôn lấy câu sai
+  lâu nhất trước, đủ khoảng 30 câu, giữ nguyên cả đoạn văn và đánh số từ 1.
 - Khi hiển thị, câu được đánh số lại liên tục (101, 102, …); chỗ trống `[[n]]` trong đoạn văn và tiêu đề "Questions
   X-Y" được đổi theo. Đáp án chỉ được trả về sau khi nộp bài.
-- Giải thích AI được tạo khi bấm lần đầu và lưu vào `question.explanation` cho các lần sau.
+- Giải thích đáp án đọc thẳng từ `question.explanation`, cũng chỉ sau khi nộp bài; học viên không gọi AI.
+
+### Giải thích đáp án (`explain/`)
+
+- Quản trị viên bấm *Tạo giải thích* ở thư viện. `ExplanationService` xếp hàng mỗi đề đã publish còn thiếu giải thích
+  thành một tác vụ, chạy chung luồng với import để cùng chia hạn mức AI.
+- `ExplanationBatches` gom tối đa 30 câu mỗi lần gọi (khoảng 4 lần gọi một đề), không trộn Part và không tách đoạn văn.
+- Mỗi lô xong được lưu ngay. Hết hạn mức thì dừng; bấm lại sẽ chỉ làm tiếp các câu còn thiếu.
+- Giải thích không nhắc số câu, vì câu được đánh số lại trong bài thi.
+- Sửa được ở màn hình duyệt đề. Đổi đáp án hoặc lựa chọn của câu sẽ xóa giải thích cũ để lần sau viết lại.
 
 ## Báo lỗi và chỉnh sửa đề
 
@@ -169,7 +182,7 @@ Markdown, dùng cho giải thích). Bean được chọn bằng `app.llm.provide
 - Đăng nhập thành công trả cookie `toeic_admin` (HttpOnly, SameSite=Lax, 7 ngày). Phiên được giữ trong bộ nhớ, nên
   khởi động lại backend sẽ đăng xuất. Sai mật khẩu 5 lần liên tiếp thì tạm khóa 1 phút.
 - `AuthInterceptor` **chặn mặc định** mọi `/api/**`. `ApiAccess.required` trả về quyền cần có: không cần gì cho
-  `/api/auth/*`; `LEARNER` cho làm bài, báo lỗi, giải thích, danh sách bộ sách và ảnh trang gốc; `ADMIN` cho mọi thứ
+  `/api/auth/*`; `LEARNER` cho làm bài, báo lỗi, danh sách bộ sách và ảnh trang gốc; `ADMIN` cho mọi thứ
   còn lại. API mới của thư viện vì vậy tự động chỉ dành cho quản trị viên.
 - Chưa đăng nhập → 401 kèm `authRequired: true`, frontend hiện form đăng nhập thay cho trang. Tài khoản luyện đề gọi
   API thư viện → 403; menu *Thư viện đề* chỉ hiện với quản trị viên.
@@ -178,11 +191,11 @@ Markdown, dùng cho giải thích). Bean được chọn bằng `app.llm.provide
 
 | Trang | Đường dẫn | Ghi chú |
 |---|---|---|
-| Luyện đề | `/` | Tạo đề (Full Reading / theo Part), lịch sử làm bài |
-| Làm bài / kết quả | `/exams/:id` | Đồng hồ, lưới câu, nộp bài, giải thích AI, báo lỗi |
-| Thư viện đề | `/library` | Cần đăng nhập. Danh sách đề, tiến độ import, form import |
+| Luyện đề | `/` | Tạo đề (Full Reading / theo Part), nhắc làm lại câu sai, lịch sử làm bài |
+| Làm bài / kết quả | `/exams/:id` | Đồng hồ, lưới câu, nộp bài, giải thích đáp án, báo lỗi |
+| Thư viện đề | `/library` | Cần đăng nhập. Danh sách đề, tiến độ import, tạo giải thích, form import |
 | Duyệt / sửa đề | `/library/tests/:id` | Cần đăng nhập. Ảnh trang gốc cạnh dữ liệu, sửa, thêm section, xử lý báo lỗi |
-| Học viên | `/learners`, `/learners/:id` | Quản trị viên. Danh sách, hồ sơ học viên: nhật ký học tập, khóa, cấp quyền quản trị, đặt lại mật khẩu |
+| Học viên | `/learners`, `/learners/:id` | Quản trị viên. Danh sách, hồ sơ học viên: nhật ký học tập, khóa, cấp quyền quản trị |
 | Hồ sơ của tôi | `/profile` | Biểu tượng, đổi mật khẩu, nhật ký học tập của chính mình |
 
 Màn hình đăng nhập (`components/RequireLogin.tsx`) có hai tab *Đăng nhập* / *Đăng ký*; trang quản trị chỉ có tab đăng

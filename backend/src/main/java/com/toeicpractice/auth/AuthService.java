@@ -176,7 +176,7 @@ public class AuthService {
         }
     }
 
-    /** Logs a learner out everywhere (used when the admin locks the account or resets its password). */
+    /** Logs a learner out everywhere (used when the admin locks the account). */
     public void endSessionsOf(long userId) {
         sessions.values().removeIf(s -> Objects.equals(s.userId(), userId));
     }
@@ -199,17 +199,6 @@ public class AuthService {
         }
         accounts.updatePassword(userId, PasswordHasher.hash(next));
         sessions.entrySet().removeIf(e -> Objects.equals(e.getValue().userId(), userId) && !e.getKey().equals(keepToken));
-    }
-
-    /** The admin sets a new password for a learner who forgot theirs; the learner is logged out everywhere. */
-    public void resetPassword(long userId, String next) {
-        String problem = UsernamePolicy.passwordProblem(next);
-        if (problem != null) {
-            throw new ApiException(400, problem);
-        }
-        accounts.findById(userId).orElseThrow(() -> ApiException.notFound("tài khoản"));
-        accounts.updatePassword(userId, PasswordHasher.hash(next));
-        endSessionsOf(userId);
     }
 
     /** After the admin changes an account's role, its open sessions get the new role at once. */

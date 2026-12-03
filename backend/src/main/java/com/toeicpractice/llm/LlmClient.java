@@ -33,7 +33,4 @@ public interface LlmClient {
      * document so providers can reuse their prompt cache.
      */
     <T> Result<T> extract(String system, List<Input> inputs, String instruction, Class<T> type);
-
-    /** A plain-text (Markdown) reply. */
-    Result<String> ask(String system, String prompt);
 }

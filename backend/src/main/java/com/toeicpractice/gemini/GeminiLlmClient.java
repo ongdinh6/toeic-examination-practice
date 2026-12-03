@@ -23,6 +23,7 @@ import com.google.genai.types.FinishReason;
 import com.google.genai.types.GenerateContentConfig;
 import com.google.genai.types.GenerateContentResponse;
 import com.google.genai.types.HttpOptions;
+import com.google.genai.types.HttpRetryOptions;
 import com.google.genai.types.Part;
 import com.google.genai.types.ThinkingConfig;
 import com.google.genai.types.ThinkingLevel;
@@ -44,6 +45,8 @@ public class GeminiLlmClient implements LlmClient {
     private static final int MAX_INLINE_BYTES = 19 * 1024 * 1024;
     /** Waits between retries on rate limits / overload, in seconds. */
     private static final int[] RETRY_DELAYS = {20, 40, 60, 120, 180};
+    /** Retries on an overloaded model before moving on, as long as another model has quota left. */
+    private static final int OVERLOAD_RETRIES = 2;
 
     private final AppProperties props;
     private final ObjectMapper mapper = new ObjectMapper()
@@ -88,32 +91,17 @@ public class GeminiLlmClient implements LlmClient {
         }
     }
 
-    @Override
-    public Result<String> ask(String system, String prompt) {
-        GenerateContentConfig config = GenerateContentConfig.builder()
-                .systemInstruction(Content.fromParts(Part.fromText(system)))
-                .maxOutputTokens(8192)
-                .build();
-        GenerateContentResponse response = call(
-                List.of(Content.builder().role("user").parts(List.of(Part.fromText(prompt))).build()), config);
-        String text = response.text();
-        if (text == null || text.isBlank()) {
-            throw new IllegalStateException("Gemini không trả về nội dung (finishReason=" + finishReason(response) + ")");
-        }
-        return new Result<>(text.trim(), usage(response));
-    }
-
     /**
      * Tries the configured models in order. The free tier allows a fixed number of requests per day
      * <em>per model</em>, so a model whose daily quota is used up is skipped until the quota resets
-     * (midnight Pacific time) and the next model takes over. Per-minute limits and overload are retried.
+     * (midnight Pacific time) and the next model takes over. Per-minute limits and overload are retried; a model
+     * that stays overloaded is left for the next one, because every failed attempt also counts against its quota.
      */
     private GenerateContentResponse call(List<Content> contents, GenerateContentConfig config) {
         ApiException lastDailyLimit = null;
-        for (String model : models()) {
-            if (exhaustedToday(model)) {
-                continue;
-            }
+        List<String> usable = models().stream().filter(m -> !exhaustedToday(m)).toList();
+        for (String model : usable) {
+            boolean lastModel = model.equals(usable.get(usable.size() - 1));
             for (int attempt = 0; ; attempt++) {
                 try {
                     GenerateContentResponse response = client().models.generateContent(model, contents, config);
@@ -128,6 +116,10 @@ public class GeminiLlmClient implements LlmClient {
                         break;
                     }
                     boolean retryable = e.code() == 429 || e.code() == 500 || e.code() == 503;
+                    if (retryable && e.code() != 429 && attempt >= OVERLOAD_RETRIES && !lastModel) {
+                        log.warn("Gemini {} still overloaded, switching model", model);
+                        break;
+                    }
                     if (!retryable || attempt >= RETRY_DELAYS.length) {
                         throw new IllegalStateException(describe(e, model), e);
                     }
@@ -222,7 +214,12 @@ public class GeminiLlmClient implements LlmClient {
                     }
                     client = Client.builder()
                             .apiKey(key)
-                            .httpOptions(HttpOptions.builder().timeout(10 * 60 * 1000).build())
+                            .httpOptions(HttpOptions.builder()
+                                    .timeout(10 * 60 * 1000)
+                                    // The SDK silently sends a failed request 5 times by default, each one counted
+                                    // against the daily quota; call() does the retrying.
+                                    .retryOptions(HttpRetryOptions.builder().attempts(1))
+                                    .build())
                             .build();
                 }
                 c = client;
