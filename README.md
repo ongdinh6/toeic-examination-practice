@@ -25,7 +25,7 @@ từng trang và chuyển thành ngân hàng câu hỏi. Sau khi bạn duyệt, 
   riêng**: lịch sử làm bài, và đề mới ưu tiên câu mà chính học viên đó chưa gặp. Vẫn còn tài khoản luyện đề dùng chung
   trong cấu hình nếu muốn.
 - **Quản lý học viên** (quản trị viên): danh sách học viên, hồ sơ từng người với nhật ký học tập (độ chính xác theo
-  Part, từng bài đã làm), khóa / mở khóa, cấp hoặc bỏ quyền quản trị. Chỉ tài khoản quản trị được
+  Part, từng bài đã làm), khóa / mở khóa, cấp hoặc bỏ quyền quản trị, đặt lại mật khẩu về `000000`. Chỉ tài khoản quản trị được
   import, sửa và publish đề.
 - **Hồ sơ của tôi**: mỗi tài khoản có một biểu tượng con vật (hiện ở góc trên sau khi đăng nhập), tự chọn biểu tượng
   khác, đổi mật khẩu và xem nhật ký học tập của mình. Mọi trang có breadcrumb.

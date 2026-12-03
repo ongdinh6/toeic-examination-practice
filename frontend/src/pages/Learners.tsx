@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { learners, type LearnerDetail, type LearnerSummary } from '../api'
+import { DEFAULT_PASSWORD, learners, type LearnerDetail, type LearnerSummary } from '../api'
 import { useAuth } from '../auth'
 import { cn } from '../cn'
 import Avatar from '../components/Avatar'
 import JournalView, { StatTiles } from '../components/Journal'
+import Modal from '../components/Modal'
 import { useCrumb } from '../crumbs'
 import { fmt, fmtDate, scoreBadge } from '../format'
 
-/** Admin: registered accounts, each one's profile and study journal, locking and admin rights. */
+/** Admin: registered accounts, each one's profile and study journal, locking, admin rights and password reset. */
 export default function Learners() {
   const id = useParams().id
   return id ? <LearnerProfile id={Number(id)} /> : <LearnerList />
@@ -76,6 +77,78 @@ function RoleButton({ learner, onChange }: { learner: LearnerSummary; onChange: 
   )
 }
 
+/** Asks first, then shows that it worked. Admin accounts have no reset (the backend refuses it too). */
+function ResetPasswordButton({ learner }: { learner: LearnerSummary }) {
+  const [step, setStep] = useState<'closed' | 'ask' | 'done'>('closed')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  if (learner.role === 'ADMIN') return null
+  const close = () => {
+    if (!busy) setStep('closed')
+  }
+  const reset = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await learners.resetPassword(learner.id)
+      setStep('done')
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <button
+        className="btn btn-sm"
+        onClick={() => {
+          setError(null)
+          setStep('ask')
+        }}
+      >
+        Đặt lại mật khẩu
+      </button>
+      {step !== 'closed' && (
+        <Modal title="Đặt lại mật khẩu" onClose={close} small>
+          <div className="space-y-4 text-left text-sm">
+            {step === 'ask' ? (
+              <p>
+                Đặt lại mật khẩu của <strong className="break-all">{learner.username}</strong> về{' '}
+                <strong className="font-mono">{DEFAULT_PASSWORD}</strong>? Mật khẩu cũ không dùng được nữa và học viên bị
+                đăng xuất khỏi mọi thiết bị.
+              </p>
+            ) : (
+              <p role="status">
+                Đã đặt lại. <strong className="break-all">{learner.username}</strong> đăng nhập bằng mật khẩu{' '}
+                <strong className="font-mono">{DEFAULT_PASSWORD}</strong>. Hãy nhắc học viên đổi mật khẩu ngay trong “Hồ sơ của
+                tôi”.
+              </p>
+            )}
+            {error && <p className="error-text">{error}</p>}
+            <div className="flex justify-end gap-2">
+              {step === 'ask' ? (
+                <>
+                  <button className="btn" onClick={close} disabled={busy} autoFocus>
+                    Hủy
+                  </button>
+                  <button className="btn btn-danger" onClick={reset} disabled={busy}>
+                    {busy ? 'Đang đặt lại…' : 'Đặt lại mật khẩu'}
+                  </button>
+                </>
+              ) : (
+                <button className="btn btn-primary" onClick={close} autoFocus>
+                  Đóng
+                </button>
+              )}
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}
+
 function LearnerList() {
   const [list, setList] = useState<LearnerSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -97,7 +170,7 @@ function LearnerList() {
         <div>
           <h1 className="text-xl">Học viên</h1>
           <p className="muted mt-1 text-sm">
-            Các tài khoản tự đăng ký. Bấm vào tên để mở hồ sơ: nhật ký học tập, quyền, khóa tài khoản.
+            Các tài khoản tự đăng ký. Bấm vào tên để mở hồ sơ: nhật ký học tập, quyền, khóa tài khoản, đặt lại mật khẩu.
             Tài khoản quản trị và tài khoản luyện đề dùng chung (trong cấu hình) không nằm trong danh sách này.
           </p>
         </div>
@@ -158,8 +231,11 @@ function LearnerList() {
                   <td>
                     <StatusBadge locked={l.locked} />
                   </td>
-                  <td className="text-right">
-                    <LockButton learner={l} onChange={replace} />
+                  <td>
+                    <div className="flex justify-end gap-2">
+                      <ResetPasswordButton learner={l} />
+                      <LockButton learner={l} onChange={replace} />
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -206,6 +282,7 @@ function LearnerProfile({ id }: { id: number }) {
           </div>
           <div className="flex flex-wrap gap-2">
             <RoleButton learner={l} onChange={update} />
+            <ResetPasswordButton learner={l} />
             <LockButton learner={l} onChange={update} />
           </div>
         </div>

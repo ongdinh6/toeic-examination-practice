@@ -1,6 +1,15 @@
 import { useEffect, type ReactNode } from 'react'
+import { cn } from '../cn'
 
-export default function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+interface Props {
+  title: string
+  onClose: () => void
+  /** Narrow, for a short question. */
+  small?: boolean
+  children: ReactNode
+}
+
+export default function Modal({ title, onClose, small, children }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
@@ -21,7 +30,10 @@ export default function Modal({ title, onClose, children }: { title: string; onC
       <div
         role="dialog"
         aria-label={title}
-        className="flex max-h-[92vh] w-full max-w-2xl flex-col rounded-t-2xl bg-white shadow-xl sm:rounded-2xl dark:bg-slate-900"
+        className={cn(
+          'flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-xl sm:rounded-2xl dark:bg-slate-900',
+          small ? 'max-w-md' : 'max-w-2xl',
+        )}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">

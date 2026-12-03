@@ -37,6 +37,8 @@ public class AuthService {
     static final Duration LOCKOUT = Duration.ofMinutes(1);
     /** Sign-ups allowed per hour for the whole site, so a script cannot fill the database. */
     static final int REGISTRATIONS_PER_HOUR = 20;
+    /** What the admin's reset sets; the learner changes it in their profile. Shown by the frontend's dialog too. */
+    static final String RESET_PASSWORD = "000000";
 
     private final AppProperties props;
     private final LearnerAccounts accounts;
@@ -176,7 +178,7 @@ public class AuthService {
         }
     }
 
-    /** Logs a learner out everywhere (used when the admin locks the account). */
+    /** Logs a learner out everywhere (used when the admin locks the account or resets its password). */
     public void endSessionsOf(long userId) {
         sessions.values().removeIf(s -> Objects.equals(s.userId(), userId));
     }
@@ -199,6 +201,19 @@ public class AuthService {
         }
         accounts.updatePassword(userId, PasswordHasher.hash(next));
         sessions.entrySet().removeIf(e -> Objects.equals(e.getValue().userId(), userId) && !e.getKey().equals(keepToken));
+    }
+
+    /**
+     * For a learner who forgot their password: sets {@link #RESET_PASSWORD} and logs them out everywhere. Refused for
+     * admin accounts, because anyone could then guess their way into the admin pages.
+     */
+    public synchronized void resetPassword(long userId) {
+        LearnerAccounts.Account a = accounts.findById(userId).orElseThrow(() -> ApiException.notFound("học viên"));
+        if (a.role() == Role.ADMIN) {
+            throw new ApiException(400, "Không thể đặt lại mật khẩu của tài khoản quản trị");
+        }
+        accounts.updatePassword(userId, PasswordHasher.hash(RESET_PASSWORD));
+        endSessionsOf(userId);
     }
 
     /** After the admin changes an account's role, its open sessions get the new role at once. */

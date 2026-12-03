@@ -250,6 +250,23 @@ class AuthServiceTest {
     }
 
     @Test
+    void adminResetSetsTheDefaultPasswordAndLogsTheLearnerOut() {
+        String token = auth.register("quenmk", "matkhau1");
+        long id = accounts.byName.get("quenmk").id();
+        auth.resetPassword(id);
+        assertFalse(auth.session(token).isPresent());
+        assertThrows(ApiException.class, () -> auth.login("quenmk", "matkhau1"));
+        String again = auth.login("quenmk", "000000");
+        auth.changePassword(id, "000000", "matkhau2", again);
+        assertTrue(auth.session(auth.login("quenmk", "matkhau2")).isPresent());
+        assertEquals(404, assertThrows(ApiException.class, () -> auth.resetPassword(999)).status());
+
+        accounts.promote("quenmk");
+        assertEquals(400, assertThrows(ApiException.class, () -> auth.resetPassword(id)).status());
+        assertTrue(auth.session(auth.login("quenmk", "matkhau2")).isPresent());
+    }
+
+    @Test
     void registrationsAreRateLimited() {
         for (int i = 0; i < AuthService.REGISTRATIONS_PER_HOUR; i++) {
             auth.register("hocvien" + (100 + i), "matkhau1");
