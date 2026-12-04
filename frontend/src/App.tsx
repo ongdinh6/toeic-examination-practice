@@ -98,7 +98,7 @@ export default function App() {
               <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-indigo-600 text-sm font-bold text-white">
                 T
               </span>
-              <span className="hidden truncate min-[420px]:inline">Luyện TOEIC cùng Đình nè</span>
+              <span className="hidden truncate min-[420px]:inline">Luyện TOEIC</span>
             </NavLink>
             <nav className="ml-auto flex shrink-0 items-center gap-1">
               <NavLink to="/" end className={navClass}>

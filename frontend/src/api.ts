@@ -294,12 +294,17 @@ export const auth = {
 }
 
 /** Admin only: registered learners and their study journal. */
+/** Same as RESET_PASSWORD in the backend's AuthService. */
+export const DEFAULT_PASSWORD = '000000'
+
 export const learners = {
   list: () => request<LearnerSummary[]>('GET', '/api/admin/learners'),
   get: (id: number) => request<LearnerDetail>('GET', `/api/admin/learners/${id}`),
   setLocked: (id: number, locked: boolean) =>
     request<LearnerSummary>('PUT', `/api/admin/learners/${id}/lock`, { locked }),
   setRole: (id: number, role: Role) => request<LearnerSummary>('PUT', `/api/admin/learners/${id}/role`, { role }),
+  /** Sets the password to DEFAULT_PASSWORD and logs the learner out. */
+  resetPassword: (id: number) => request<void>('POST', `/api/admin/learners/${id}/reset-password`),
 }
 
 /** The logged-in account itself. */

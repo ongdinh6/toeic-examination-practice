@@ -174,7 +174,9 @@ viết giải thích. Bean được chọn bằng `app.llm.provider`:
   người lạ không biết tài khoản bị khóa).
 - **Cấp quyền quản trị**: quản trị viên đặt `app_user.role` = `ADMIN` / `LEARNER` cho bất kỳ tài khoản đã đăng ký nào;
   phiên đang mở của tài khoản đó đổi quyền ngay (`AuthService.applyRole`). Một quản trị viên đã đăng ký không tự khóa
-  hay tự bỏ quyền của mình được. Quản trị viên cũng đặt lại được mật khẩu cho học viên quên mật khẩu.
+  hay tự bỏ quyền của mình được.
+- **Đặt lại mật khẩu**: quản trị viên đưa mật khẩu của học viên về `000000` (`AuthService.resetPassword`, có dialog xác
+  nhận); học viên bị đăng xuất khỏi mọi thiết bị và nên đổi mật khẩu ngay. Không áp dụng cho tài khoản quản trị.
 - **Hồ sơ của tôi** (`/api/profile`): mỗi tài khoản đã đăng ký chọn biểu tượng con vật (`app_user.avatar`, danh sách
   khóa trong `auth/Avatars` và `frontend/src/avatars.ts`), đổi mật khẩu (cần mật khẩu hiện tại; các thiết bị khác bị
   đăng xuất) và xem nhật ký học tập của mình. Hai tài khoản trong cấu hình có biểu tượng cố định theo tên và đổi mật
@@ -195,7 +197,7 @@ viết giải thích. Bean được chọn bằng `app.llm.provider`:
 | Làm bài / kết quả | `/exams/:id` | Đồng hồ, lưới câu, nộp bài, giải thích đáp án, báo lỗi |
 | Thư viện đề | `/library` | Cần đăng nhập. Danh sách đề, tiến độ import, tạo giải thích, form import |
 | Duyệt / sửa đề | `/library/tests/:id` | Cần đăng nhập. Ảnh trang gốc cạnh dữ liệu, sửa, thêm section, xử lý báo lỗi |
-| Học viên | `/learners`, `/learners/:id` | Quản trị viên. Danh sách, hồ sơ học viên: nhật ký học tập, khóa, cấp quyền quản trị |
+| Học viên | `/learners`, `/learners/:id` | Quản trị viên. Danh sách, hồ sơ học viên: nhật ký học tập, khóa, cấp quyền quản trị, đặt lại mật khẩu |
 | Hồ sơ của tôi | `/profile` | Biểu tượng, đổi mật khẩu, nhật ký học tập của chính mình |
 
 Màn hình đăng nhập (`components/RequireLogin.tsx`) có hai tab *Đăng nhập* / *Đăng ký*; trang quản trị chỉ có tab đăng

@@ -13,8 +13,8 @@ import com.toeicpractice.auth.Role;
 import com.toeicpractice.exam.ExamService;
 
 /**
- * The admin's management of registered accounts: list, profile with study journal, lock, admin rights.
- * Admin-only through ApiAccess's default.
+ * The admin's management of registered accounts: list, profile with study journal, lock, admin rights, password
+ * reset. Admin-only through ApiAccess's default.
  */
 @RestController
 @RequestMapping("/api/admin/learners")
@@ -69,6 +69,12 @@ public class LearnerAdminController {
         AccountService.LearnerSummary s = accounts.setRole(id, in.role());
         auth.applyRole(id, s.role());
         return s;
+    }
+
+    /** Back to the default password, for a learner who forgot theirs; they are logged out everywhere. */
+    @PostMapping("/{id}/reset-password")
+    public void resetPassword(@PathVariable Long id) {
+        auth.resetPassword(id);
     }
 
     /** A registered admin must not lock themselves out or drop their own rights by mistake. */

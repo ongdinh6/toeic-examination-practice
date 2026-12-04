@@ -72,6 +72,7 @@ class ApiAccessTest {
             "GET, /api/admin/learners/4",
             "PUT, /api/admin/learners/4/lock",
             "PUT, /api/admin/learners/4/role",
+            "POST, /api/admin/learners/4/reset-password",
             "PUT, /api/profile/role",
             "PATCH, /api/exams/5",
     })
