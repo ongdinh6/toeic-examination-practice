@@ -5,6 +5,7 @@ import { useAuth } from '../auth'
 import { cn } from '../cn'
 import MistakesReminder from '../components/MistakesReminder'
 import { ExamFormSkeleton, ExamListSkeleton } from '../components/Skeleton'
+import TestPicker from '../components/TestPicker'
 
 const PART_DEFAULT_COUNT: Record<number, number> = { 5: 30, 6: 16, 7: 20 }
 const PARTS = [
@@ -22,7 +23,11 @@ export default function Home() {
   const [mode, setMode] = useState<ExamMode>('FULL_READING')
   const [part, setPart] = useState(5)
   const [count, setCount] = useState(30)
-  const [bookIds, setBookIds] = useState<number[]>([])
+  /** tests to mix; none = all */
+  const [testIds, setTestIds] = useState<number[]>([])
+  /** "Ôn theo đề": the test, and the part of it (null = all) */
+  const [testId, setTestId] = useState<number | null>(null)
+  const [testPart, setTestPart] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -36,14 +41,20 @@ export default function Home() {
     loadExams()
   }, [])
 
-  const usable = (books ?? []).filter((b) => b.tests.some((t) => t.status === 'PUBLISHED'))
+  const usable = (books ?? [])
+    .map((b) => ({ ...b, tests: b.tests.filter((t) => t.status === 'PUBLISHED') }))
+    .filter((b) => b.tests.length > 0)
 
   const create = async () => {
     setBusy(true)
     setError(null)
     try {
       const exam = await api.createExam(
-        mode === 'FULL_READING' ? { mode, bookIds } : { mode, part, questionCount: count, bookIds },
+        mode === 'TEST'
+          ? { mode, part: testPart ?? undefined, testIds: testId ? [testId] : [] }
+          : mode === 'PART'
+            ? { mode, part, questionCount: count, testIds }
+            : { mode, testIds },
       )
       navigate(`/exams/${exam.id}`)
     } catch (e) {
@@ -68,8 +79,9 @@ export default function Home() {
       <section className="card">
         <h2 className="text-xl">Tạo đề mới</h2>
         <p className="muted mt-1 text-sm">
-          Câu hỏi được bốc ngẫu nhiên từ các đề đã publish và trộn giữa các bộ đề. Câu bạn chưa làm được ưu tiên, xen
-          kẽ với các câu bạn từng làm sai.
+          {mode === 'TEST'
+            ? 'Làm một đề trong sách, giữ nguyên thứ tự và số câu của đề gốc.'
+            : 'Câu hỏi được bốc ngẫu nhiên và trộn giữa các đề bạn chọn. Câu bạn chưa làm được ưu tiên, xen kẽ với các câu bạn từng làm sai.'}
         </p>
 
         {books === null ? (
@@ -90,15 +102,17 @@ export default function Home() {
           </p>
         ) : (
           <div className="mt-6 space-y-5">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {(
                 [
                   ['FULL_READING', 'Full Reading', 'Part 5–7 · 100 câu · 75 phút'],
                   ['PART', 'Luyện theo Part', 'Chọn Part và số câu'],
+                  ['TEST', 'Ôn theo đề', 'Làm đúng một đề trong sách'],
                 ] as const
               ).map(([value, name, desc]) => (
                 <button
                   key={value}
+                  aria-pressed={mode === value}
                   onClick={() => setMode(value)}
                   className={cn(
                     'cursor-pointer rounded-xl border-2 p-4 text-left transition',
@@ -149,42 +163,47 @@ export default function Home() {
               </div>
             )}
 
-            <fieldset>
-              <legend className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">
-                Bộ sách <span className="muted font-normal">(để trống = tất cả)</span>
-              </legend>
-              <div className="flex flex-wrap gap-2">
-                {usable.map((b) => {
-                  const on = bookIds.includes(b.id)
-                  return (
-                    <label
-                      key={b.id}
-                      className={cn(
-                        'flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition',
-                        on
-                          ? 'border-indigo-600 bg-indigo-50 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200'
-                          : 'border-slate-300 dark:border-slate-700',
-                      )}
-                    >
-                      <input
-                        type="checkbox"
-                        className="size-4 accent-indigo-600"
-                        checked={on}
-                        onChange={(e) =>
-                          setBookIds(e.target.checked ? [...bookIds, b.id] : bookIds.filter((id) => id !== b.id))
-                        }
-                      />
-                      {b.name}
-                      <span className="muted text-xs">
-                        {b.tests.filter((t) => t.status === 'PUBLISHED').length} đề
-                      </span>
-                    </label>
-                  )
-                })}
-              </div>
-            </fieldset>
+            {mode === 'TEST' ? (
+              <>
+                <fieldset>
+                  <legend className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">Chọn một đề</legend>
+                  <TestPicker single books={usable} selected={testId ? [testId] : []} onChange={([id]) => setTestId(id)} />
+                </fieldset>
+                <fieldset>
+                  <legend className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">Phần muốn làm</legend>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {[null, 5, 6, 7].map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        aria-pressed={testPart === p}
+                        onClick={() => setTestPart(p)}
+                        className={cn(
+                          'cursor-pointer rounded-lg border px-2 py-2 text-center text-sm font-semibold transition',
+                          testPart === p
+                            ? 'border-indigo-600 bg-indigo-600 text-white'
+                            : 'border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800',
+                        )}
+                      >
+                        {p === null ? 'Cả đề' : `Part ${p}`}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              </>
+            ) : (
+              <fieldset>
+                <legend className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Trộn câu hỏi từ các đề{' '}
+                  <span className="muted font-normal">
+                    {testIds.length === 0 ? '(chưa chọn = trộn tất cả)' : `(đã chọn ${testIds.length} đề)`}
+                  </span>
+                </legend>
+                <TestPicker books={usable} selected={testIds} onChange={setTestIds} />
+              </fieldset>
+            )}
 
-            <button className="btn btn-primary w-full py-3 text-base sm:w-auto" onClick={create} disabled={busy}>
+            <button className="btn btn-primary w-full py-3 text-base sm:w-auto" onClick={create} disabled={busy || (mode === 'TEST' && !testId)}>
               {busy ? 'Đang tạo…' : 'Bắt đầu làm bài →'}
             </button>
           </div>
@@ -208,7 +227,7 @@ export default function Home() {
                   <div className="min-w-0 flex-1">
                     <Link
                       to={`/exams/${e.id}`}
-                      className="block truncate font-medium text-slate-900 hover:text-indigo-600 dark:text-white"
+                      className="block font-medium break-words text-slate-900 hover:text-indigo-600 dark:text-white"
                     >
                       {e.title}
                     </Link>

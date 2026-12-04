@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
@@ -118,6 +119,15 @@ class ExamGeneratorTest {
         Candidate part5 = new Candidate(2, 1, 5, GroupType.SINGLE, 1, 1, true, true);
         Candidate part6 = new Candidate(3, 1, 6, GroupType.PASSAGE, 1, 4, true, true);
         assertEquals(List.of(part5, triple), ExamGenerator.mistakes(List.of(triple, part5, part6), 6));
+    }
+
+    @Test
+    void wholeTestKeepsTheBookOrderAndNothingElse() {
+        List<Candidate> pool = new ArrayList<>(bank(3, true));
+        List<Candidate> expected = pool.stream().filter(c -> c.testId() == 2).toList();
+        Collections.shuffle(pool, new Random(1));
+        assertEquals(expected, ExamGenerator.wholeTest(pool, 2, null));
+        assertEquals(expected.stream().filter(c -> c.part() == 6).toList(), ExamGenerator.wholeTest(pool, 2, 6));
     }
 
     @Test

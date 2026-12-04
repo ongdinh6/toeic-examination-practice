@@ -15,5 +15,5 @@ public interface TestSetRepository extends JpaRepository<TestSet, Long> {
 
     List<TestSet> findByStatus(TestSet.Status status);
 
-    List<TestSet> findByStatusAndBookIdIn(TestSet.Status status, Collection<Long> bookIds);
+    List<TestSet> findByStatusAndIdIn(TestSet.Status status, Collection<Long> ids);
 }

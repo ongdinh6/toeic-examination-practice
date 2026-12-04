@@ -2,6 +2,7 @@ package com.toeicpractice.exam;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -36,6 +37,20 @@ class ExamServiceTest {
                 answer(4, 6, "D", "A")));
         assertEquals(List.of(3L, 2L, 4L), List.copyOf(open.keySet()));
         assertEquals(List.of(7, 5, 6), List.copyOf(open.values()));
+    }
+
+    @Test
+    void examIsNamedAfterTheChosenTests() {
+        Map<String, List<Integer>> chosen = new LinkedHashMap<>();
+        chosen.put("Hackers 3", List.of(4));
+        assertEquals("Hackers 3 - Test 4", ExamService.title(chosen, ""));
+        chosen.put("Hackers 2", List.of(1, 2, 3, 5, 7, 8));
+        assertEquals("Hackers 3 - Test 4 + Hackers 2 - Test 1-3, 5, 7, 8 - Part 5 (40 câu)",
+                ExamService.title(chosen, " - Part 5 (40 câu)"));
+        chosen.put("x".repeat(200), List.of(1));
+        String cut = ExamService.title(chosen, " - Full Reading");
+        assertEquals(200, cut.length());
+        assertEquals("… - Full Reading", cut.substring(184));
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.toeicpractice.exam;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,6 +47,8 @@ public class ExamService {
     private static final int FULL_READING_SECONDS = 75 * 60;
     /** A review of earlier mistakes stays short; the rest is offered again afterwards. */
     private static final int MISTAKES_PER_EXAM = 30;
+    /** Size of the column exam.title. */
+    private static final int MAX_TITLE = 200;
 
     private final ExamRepository exams;
     private final ExamQuestionRepository examQuestions;
@@ -70,7 +73,11 @@ public class ExamService {
 
     // ---- DTOs ----
 
-    public record CreateExamRequest(Exam.Mode mode, Integer part, Integer questionCount, List<Long> bookIds) {
+    /**
+     * {@code testIds}: the tests to take questions from, of any books; empty = all published ones. TEST needs exactly
+     * one, and its {@code part} is optional.
+     */
+    public record CreateExamRequest(Exam.Mode mode, Integer part, Integer questionCount, List<Long> testIds) {
     }
 
     public record ExamSummary(Long id, String title, Exam.Mode mode, Integer part, Exam.Status status,
@@ -114,11 +121,18 @@ public class ExamService {
         if (req.mode() == null) {
             throw new ApiException(400, "Chưa chọn chế độ");
         }
-        List<TestSet> published = req.bookIds() == null || req.bookIds().isEmpty()
+        Set<Long> wanted = req.testIds() == null ? Set.of() : new HashSet<>(req.testIds());
+        if (req.mode() == Exam.Mode.TEST && wanted.size() != 1) {
+            throw new ApiException(400, "Chọn một đề để ôn");
+        }
+        if (req.part() != null && !FIRST_NUMBER.containsKey(req.part())) {
+            throw new ApiException(400, "Part phải là 5, 6 hoặc 7");
+        }
+        List<TestSet> published = wanted.isEmpty()
                 ? tests.findByStatus(TestSet.Status.PUBLISHED)
-                : tests.findByStatusAndBookIdIn(TestSet.Status.PUBLISHED, req.bookIds());
+                : tests.findByStatusAndIdIn(TestSet.Status.PUBLISHED, wanted);
         if (published.isEmpty()) {
-            throw new ApiException(400, "Chưa có đề nào được publish trong các bộ sách đã chọn");
+            throw new ApiException(400, wanted.isEmpty() ? "Chưa có đề nào được publish" : "Đề đã chọn không còn để luyện");
         }
         List<QuestionGroup> gs = groups.findByTestIdIn(published.stream().map(t -> t.id).toList());
         List<Question> qs = questions.findByGroupIdInOrderByNumber(gs.stream().map(g -> g.id).toList());
@@ -157,9 +171,13 @@ public class ExamService {
             firstNumber = 1;
             exam.timeLimitSeconds = chosen.stream()
                     .mapToInt(c -> c.size() * SECONDS_PER_QUESTION.get(c.part())).sum();
+        } else if (req.mode() == Exam.Mode.TEST) {
+            chosen = ExamGenerator.wholeTest(pool, published.get(0).id, req.part());
+            firstNumber = 0; // keeps the book's own numbers, see below
+            exam.part = req.part();
         } else {
             Integer part = req.part();
-            if (part == null || !FIRST_NUMBER.containsKey(part)) {
+            if (part == null) {
                 throw new ApiException(400, "Part phải là 5, 6 hoặc 7");
             }
             int count = req.questionCount() == null || req.questionCount() < 1 ? 10 : req.questionCount();
@@ -178,11 +196,20 @@ public class ExamService {
         exam.totalCount = ordered.size();
         if (exam.mode == Exam.Mode.PART) {
             exam.timeLimitSeconds = ordered.size() * SECONDS_PER_QUESTION.get(exam.part);
-            exam.title = "Luyện Part " + exam.part + " - " + ordered.size() + " câu";
+            exam.title = wanted.isEmpty()
+                    ? "Luyện Part " + exam.part + " - " + ordered.size() + " câu"
+                    : title(numbersByBook(published), " - Part " + exam.part + " (" + ordered.size() + " câu)");
+        } else if (exam.mode == Exam.Mode.TEST) {
+            exam.timeLimitSeconds = exam.part == null
+                    ? FULL_READING_SECONDS
+                    : ordered.size() * SECONDS_PER_QUESTION.get(exam.part);
+            exam.title = title(numbersByBook(published), exam.part == null ? "" : " - Part " + exam.part);
         } else if (exam.mode == Exam.Mode.MISTAKES) {
             exam.title = "Ôn câu sai - " + ordered.size() + " câu";
         } else {
-            exam.title = "Đề Reading ngẫu nhiên - " + ordered.size() + " câu";
+            exam.title = wanted.isEmpty()
+                    ? "Đề Reading ngẫu nhiên - " + ordered.size() + " câu"
+                    : title(numbersByBook(published), " - Full Reading");
         }
         exams.save(exam);
 
@@ -190,12 +217,50 @@ public class ExamService {
             ExamQuestion eq = new ExamQuestion();
             eq.examId = exam.id;
             eq.position = i;
-            eq.displayNumber = firstNumber + i;
+            eq.displayNumber = exam.mode == Exam.Mode.TEST ? ordered.get(i).number : firstNumber + i;
             eq.questionId = ordered.get(i).id;
             examQuestions.save(eq);
         }
         exams.flush();
         return ExamSummary.of(exams.findById(exam.id).orElseThrow());
+    }
+
+    /** Test numbers per book name, both in order. */
+    private Map<String, List<Integer>> numbersByBook(List<TestSet> chosen) {
+        Map<Long, String> names = books.findAllById(chosen.stream().map(t -> t.bookId).distinct().toList())
+                .stream().collect(Collectors.toMap(b -> b.id, b -> b.name));
+        Map<String, List<Integer>> result = new LinkedHashMap<>();
+        chosen.stream().sorted(Comparator.<TestSet, Long>comparing(t -> t.bookId).thenComparing(t -> t.number))
+                .forEach(t -> result.computeIfAbsent(names.get(t.bookId), k -> new ArrayList<>()).add(t.number));
+        return result;
+    }
+
+    /** "Book A - Test 4 + Book B - Test 1-3, 7" and the suffix; the tests are shortened if the column is too small. */
+    static String title(Map<String, List<Integer>> numbersByBook, String suffix) {
+        String chosen = numbersByBook.entrySet().stream()
+                .map(e -> e.getKey() + " - Test " + ranges(e.getValue()))
+                .collect(Collectors.joining(" + "));
+        int room = MAX_TITLE - suffix.length();
+        return (chosen.length() <= room ? chosen : chosen.substring(0, room - 1) + "…") + suffix;
+    }
+
+    /** Sorted numbers, with three or more in a row written as a range: "1-3, 7, 8". */
+    private static String ranges(List<Integer> sorted) {
+        List<String> parts = new ArrayList<>();
+        for (int i = 0; i < sorted.size();) {
+            int end = i;
+            while (end + 1 < sorted.size() && sorted.get(end + 1) == sorted.get(end) + 1) {
+                end++;
+            }
+            if (end - i >= 2) {
+                parts.add(sorted.get(i) + "-" + sorted.get(end));
+                i = end + 1;
+            } else {
+                parts.add(String.valueOf(sorted.get(i)));
+                i++;
+            }
+        }
+        return String.join(", ", parts);
     }
 
     // ---- Mistakes ----

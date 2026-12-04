@@ -115,7 +115,7 @@ public class GeminiLlmClient implements LlmClient {
                         lastDailyLimit = e;
                         break;
                     }
-                    boolean retryable = e.code() == 429 || e.code() == 500 || e.code() == 503;
+                    boolean retryable = e.code() == 429 || e.code() == 500 || e.code() == 503 || e.code() == 504;
                     if (retryable && e.code() != 429 && attempt >= OVERLOAD_RETRIES && !lastModel) {
                         log.warn("Gemini {} still overloaded, switching model", model);
                         break;

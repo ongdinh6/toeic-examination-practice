@@ -3,7 +3,7 @@
 export type GroupType = 'SINGLE' | 'PASSAGE' | 'DOUBLE' | 'TRIPLE'
 export type TestStatus = 'EMPTY' | 'DRAFT' | 'PUBLISHED'
 export type JobStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED'
-export type ExamMode = 'FULL_READING' | 'PART' | 'MISTAKES'
+export type ExamMode = 'FULL_READING' | 'PART' | 'MISTAKES' | 'TEST'
 export type ExamStatus = 'IN_PROGRESS' | 'SUBMITTED'
 export type Letter = 'A' | 'B' | 'C' | 'D'
 export const LETTERS: Letter[] = ['A', 'B', 'C', 'D']
@@ -363,7 +363,8 @@ export const api = {
   reopenReport: (id: number) => request<void>('POST', `/api/reports/${id}/reopen`),
   exams: () => request<ExamSummary[]>('GET', '/api/exams'),
   mistakes: () => request<Mistakes>('GET', '/api/exams/mistakes'),
-  createExam: (body: { mode: ExamMode; part?: number; questionCount?: number; bookIds: number[] }) =>
+  /** `testIds`: tests to take questions from, of any books (none = all). TEST takes exactly one, whole or one part. */
+  createExam: (body: { mode: ExamMode; part?: number; questionCount?: number; testIds?: number[] }) =>
     request<ExamSummary>('POST', '/api/exams', body),
   exam: (id: number) => request<ExamView>('GET', `/api/exams/${id}`),
   answer: (examId: number, questionId: number, choice: Letter | null) =>
