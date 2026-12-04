@@ -10,8 +10,9 @@ từng trang và chuyển thành ngân hàng câu hỏi. Sau khi bạn duyệt, 
   Mỗi đề vào trạng thái *chờ duyệt*, kèm cảnh báo khi thiếu câu, thiếu đáp án hoặc số câu lệch chuẩn 30/16/54.
 - **Duyệt và sửa đề**: xem ảnh trang gốc cạnh dữ liệu đã trích; sửa đề bài, lựa chọn, đáp án, đoạn văn; tự thêm
   section hoặc câu hỏi; publish khi đã sẵn sàng.
-- **Trộn đề thông minh**: Full Reading 100 câu / 75 phút theo đúng cấu trúc TOEIC, hoặc luyện riêng từng Part. Các
-  đoạn văn luôn đi kèm đủ câu hỏi của nó; câu chưa làm được ưu tiên, xen kẽ khoảng 30% câu từng làm sai.
+- **Trộn đề thông minh**: Full Reading 100 câu / 75 phút theo đúng cấu trúc TOEIC, hoặc luyện riêng từng Part, lấy câu từ
+  mọi đề hoặc chỉ trộn những đề học viên chọn (ví dụ Test 1 của Hackers 2 với Test 4 của Hackers 3). Các đoạn văn luôn đi kèm đủ câu hỏi của nó; câu chưa làm được ưu tiên, xen kẽ khoảng 30% câu từng làm sai.
+- **Ôn theo đề**: chọn một đề trong sách, làm cả đề hoặc một Part, giữ nguyên thứ tự và số câu gốc.
 - **Nhắc làm lại câu sai**: trang luyện đề và trang kết quả báo số câu sai chưa sửa được; bấm *Làm lại câu sai* để
   tạo bài ôn khoảng 30 câu. Làm đúng một lần là câu được gỡ khỏi danh sách.
 - **Làm bài và xem kết quả**: đồng hồ đếm ngược, lưới câu hỏi, điểm theo từng Part, xem lại trang gốc.
@@ -112,8 +113,9 @@ Mở **http://localhost:5174**. Frontend chuyển tiếp mọi request `/api` sa
 2. Theo dõi tiến độ trong bảng. Mỗi đề mất khoảng 4–6 phút. Gói Gemini miễn phí có giới hạn số lượt mỗi ngày; khi hết,
    các đề còn lại báo lỗi và giữ phần đã xong, ngày hôm sau bấm *Chạy lại tất cả đề lỗi*.
 3. **Duyệt / sửa** từng đề, đối chiếu với ảnh trang gốc, rồi **Publish**.
-4. **Luyện đề**: học viên bấm *Đăng ký* ở màn hình đăng nhập để tạo tài khoản, rồi chọn Full Reading hoặc một Part,
-   chọn bộ sách, bắt đầu làm bài.
+4. **Luyện đề**: học viên bấm *Đăng ký* ở màn hình đăng nhập để tạo tài khoản, rồi chọn Full Reading hoặc một Part
+   và các đề muốn trộn (không chọn = tất cả), hoặc *Ôn theo đề* để làm đúng một đề trong sách. Bài làm
+   được đặt tên theo các đề đã chọn.
 5. **Học viên** (menu của quản trị viên): xem nhật ký học tập của từng người, khóa tài khoản khi cần (học viên bị
    đăng xuất ngay và không đăng nhập lại được cho tới khi mở khóa).
 

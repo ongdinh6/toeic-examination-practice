@@ -60,7 +60,7 @@ export default function JournalView({ journal }: { journal: Journal }) {
                   <div className="min-w-0 flex-1">
                     <Link
                       to={`/exams/${e.id}`}
-                      className="block truncate font-medium text-slate-900 hover:text-indigo-600 dark:text-white"
+                      className="block font-medium break-words text-slate-900 hover:text-indigo-600 dark:text-white"
                     >
                       {e.title}
                     </Link>

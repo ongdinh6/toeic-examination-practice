@@ -92,6 +92,14 @@ public class ExamGenerator {
         return result;
     }
 
+    /** One test as printed in the book; {@code part} limits it to that part, {@code null} = all of it. */
+    public static List<Candidate> wholeTest(List<Candidate> pool, long testId, Integer part) {
+        return pool.stream()
+                .filter(c -> c.testId() == testId && (part == null || c.part() == part))
+                .sorted(Comparator.comparingInt(Candidate::part).thenComparingInt(Candidate::ordinal))
+                .toList();
+    }
+
     private List<Candidate> part7Singles(List<Candidate> pool, Set<Long> used) {
         Predicate<Candidate> single = c -> c.part() == 7 && c.type() == GroupType.PASSAGE;
         Map<Long, List<Candidate>> byTest = pool.stream().filter(single)

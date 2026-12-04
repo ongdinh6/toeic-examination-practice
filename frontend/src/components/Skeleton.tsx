@@ -10,15 +10,16 @@ export function ExamFormSkeleton() {
   return (
     <div className="mt-6 animate-pulse space-y-5 motion-reduce:animate-none" role="status">
       <span className="sr-only">Đang tải bộ đề…</span>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Bar className="h-20 rounded-xl" />
         <Bar className="h-20 rounded-xl" />
         <Bar className="h-20 rounded-xl" />
       </div>
       <div>
         <Bar className="mb-3 h-4 w-40" />
-        <div className="flex flex-wrap gap-2">
-          <Bar className="h-9 w-56 rounded-full" />
-          <Bar className="h-9 w-56 rounded-full" />
+        <div className="space-y-3">
+          <Bar className="h-32 rounded-xl" />
+          <Bar className="h-32 rounded-xl" />
         </div>
       </div>
       <Bar className="h-12 w-full sm:w-48" />

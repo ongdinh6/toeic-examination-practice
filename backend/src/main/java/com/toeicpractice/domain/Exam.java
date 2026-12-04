@@ -30,8 +30,11 @@ public class Exam {
     @Column(name = "total_count")
     public int totalCount;
 
-    /** MISTAKES: only groups holding questions the learner got wrong and has not corrected since. */
-    public enum Mode { FULL_READING, PART, MISTAKES }
+    /**
+     * FULL_READING and PART mix groups from several tests. MISTAKES: only groups holding questions the learner got
+     * wrong and has not corrected since. TEST: one test of a book as printed, whole or a single part.
+     */
+    public enum Mode { FULL_READING, PART, MISTAKES, TEST }
 
     public enum Status { IN_PROGRESS, SUBMITTED }
 }

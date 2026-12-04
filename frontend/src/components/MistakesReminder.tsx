@@ -20,7 +20,7 @@ export default function MistakesReminder() {
     setBusy(true)
     setError(null)
     try {
-      const exam = await api.createExam({ mode: 'MISTAKES', bookIds: [] })
+      const exam = await api.createExam({ mode: 'MISTAKES' })
       navigate(`/exams/${exam.id}`)
     } catch (e) {
       setError((e as Error).message)

@@ -127,12 +127,17 @@ viết giải thích. Bean được chọn bằng `app.llm.provider`:
 - **Full Reading**: 30 câu Part 5, 4 đoạn Part 6, rồi Part 7. Các đoạn đơn của Part 7 đi theo **khung số câu của một đề
   thật chọn ngẫu nhiên** (ví dụ 2-2-2-2-3-3-3-4-4-4), nên tổng vẫn là 29 câu; tiếp theo là 2 đoạn đôi và 3 đoạn ba.
 - **Luyện theo Part**: lấy trọn các nhóm cho đến khi đủ số câu yêu cầu.
+- Hai chế độ trên trộn nhóm từ các đề trong `testIds` (đề của bất kỳ bộ sách nào; trống = mọi đề đã publish).
+- **Ôn theo đề** (`TEST`): đúng một đề, cả đề (75 phút) hoặc một Part, giữ nguyên thứ tự và số câu của sách
+  (`ExamGenerator.wholeTest`).
+- Tên bài làm ghi các đề đã chọn, ví dụ `Hackers TOEIC 3 Reading - Test 4 + Hackers TOEIC 2 Reading - Test 1-3, 7 - Full
+  Reading` (`ExamService.title`); không chọn đề nào thì giữ tên chung "Đề Reading ngẫu nhiên" / "Luyện Part n".
 - Nhóm học viên chưa gặp được ưu tiên trước, nhưng mỗi chỗ có 30% khả năng dành cho một nhóm có **câu sai chưa sửa**
   (`MISTAKE_SHARE`). Khi hết câu mới, câu sai đứng trước các câu đã làm đúng.
 - **Ôn câu sai** (`MISTAKES`): một câu là "sai chưa sửa" khi câu trả lời gần nhất trong các bài đã nộp là sai (câu bỏ
   trống không tính). Tính trực tiếp từ lịch sử (`ExamService.openMistakes`), không có bảng riêng. Bài ôn lấy câu sai
   lâu nhất trước, đủ khoảng 30 câu, giữ nguyên cả đoạn văn và đánh số từ 1.
-- Khi hiển thị, câu được đánh số lại liên tục (101, 102, …); chỗ trống `[[n]]` trong đoạn văn và tiêu đề "Questions
+- Khi hiển thị, câu (trừ bài ôn theo đề) được đánh số lại liên tục (101, 102, …); chỗ trống `[[n]]` trong đoạn văn và tiêu đề "Questions
   X-Y" được đổi theo. Đáp án chỉ được trả về sau khi nộp bài.
 - Giải thích đáp án đọc thẳng từ `question.explanation`, cũng chỉ sau khi nộp bài; học viên không gọi AI.
 
@@ -193,7 +198,7 @@ viết giải thích. Bean được chọn bằng `app.llm.provider`:
 
 | Trang | Đường dẫn | Ghi chú |
 |---|---|---|
-| Luyện đề | `/` | Tạo đề (Full Reading / theo Part), nhắc làm lại câu sai, lịch sử làm bài |
+| Luyện đề | `/` | Tạo đề (Full Reading / theo Part, trộn từ các đề đã chọn; ôn theo đề), nhắc làm lại câu sai, lịch sử làm bài |
 | Làm bài / kết quả | `/exams/:id` | Đồng hồ, lưới câu, nộp bài, giải thích đáp án, báo lỗi |
 | Thư viện đề | `/library` | Cần đăng nhập. Danh sách đề, tiến độ import, tạo giải thích, form import |
 | Duyệt / sửa đề | `/library/tests/:id` | Cần đăng nhập. Ảnh trang gốc cạnh dữ liệu, sửa, thêm section, xử lý báo lỗi |
